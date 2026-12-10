@@ -1,0 +1,181 @@
+import { AnimatePresence, motion } from 'framer-motion'
+import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useSession } from '../auth/session'
+import { db } from '../lib/db'
+import { repos } from '../lib/repository'
+import { syncEngine } from '../lib/sync'
+import { IconLock, IconMoon, IconOut, IconPlus, IconSun, IconLogo } from '../components/icons'
+import { Pill } from '../components/ui'
+import { PlayerProvider } from '../modules/musica/player'
+import { MiniPlayer } from '../modules/musica/MiniPlayer'
+import { Reserved } from '../modules/reservado/Reserved'
+import { DEFAULT_MODULE, MODULES, findModule } from './modules'
+
+const IDLE_LOCK_MS = 15 * 60 * 1000
+
+function Dock({ active, go }: { active: string; go: (id: string) => void }) {
+  return (
+    <nav className="dock-wrap" aria-label="Módulos">
+      <motion.div className="dock glass glass-strong" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3, type: 'spring', stiffness: 160, damping: 22 }}>
+        {MODULES.map((m, i) => (
+          <span key={m.id} style={{ display: 'contents' }}>
+            {i === 7 && <span className="dock-sep" />}
+            <motion.button
+              className={`dock-item ${m.reserved ? 'reserved' : ''}`}
+              aria-current={active === m.id ? 'page' : undefined}
+              title={m.reserved ? `${m.title} (em breve)` : m.title}
+              onClick={() => go(m.id)}
+              whileHover={{ y: -6, scale: 1.12 }}
+              whileTap={{ scale: 0.92 }}
+              transition={{ type: 'spring', stiffness: 400, damping: 18 }}
+            >
+              {active === m.id && <motion.i layoutId="dock-active" className="active-bg" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
+              <span className="dock-num">{m.n}</span>
+              <m.Icon />
+              <small>{m.label}</small>
+            </motion.button>
+          </span>
+        ))}
+      </motion.div>
+    </nav>
+  )
+}
+
+function LockScreen() {
+  const { profile, unlock, signOut } = useSession()
+  const [pw, setPw] = useState('')
+  const [err, setErr] = useState(false)
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    const ok = await unlock(pw)
+    setErr(!ok)
+    if (ok) setPw('')
+  }
+  return (
+    <motion.div className="lock-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+      <motion.form className="auth glass glass-strong" onSubmit={submit} initial={{ scale: 0.95, y: 20 }} animate={{ scale: 1, y: 0 }}>
+        <div style={{ display: 'grid', placeItems: 'center', marginBottom: 10 }}><IconLogo width={44} height={44} /></div>
+        <h2 className="display">Caixa fechada</h2>
+        <p className="sub">{profile?.name}, digite sua senha para continuar.</p>
+        <div style={{ display: 'grid', gap: 12 }}>
+          <input className="input" type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Senha" />
+          {err && <p className="error">Senha incorreta.</p>}
+          <Pill variant="primary" type="submit">Abrir</Pill>
+          <Pill type="button" variant="ghost" onClick={signOut}>Trocar de perfil</Pill>
+        </div>
+      </motion.form>
+    </motion.div>
+  )
+}
+
+function SyncBadge() {
+  const { profile } = useSession()
+  const pending = useLiveQuery(() => (profile ? syncEngine.pending(profile.id) : 0), [profile?.id]) ?? 0
+  return (
+    <span className="sync-dot" title={`${pending} alterações aguardando o backup online (em breve)`}>
+      <i /> <span>Salvo neste aparelho{pending ? ` · ${pending} na fila de sync` : ''}</span>
+    </span>
+  )
+}
+
+export function Workspace({ route, go }: { route: string; go: (h: string) => void }) {
+  const { profile, book, books, setBookId, theme, toggleTheme, lock, locked, signOut } = useSession()
+  const [menu, setMenu] = useState(false)
+  const mod = findModule(route) ?? findModule(DEFAULT_MODULE)!
+  const lastActivity = useRef(Date.now())
+
+  useEffect(() => { if (!findModule(route)) go(DEFAULT_MODULE) }, [route, go])
+
+  // Bloqueio automático por inatividade (privacidade).
+  useEffect(() => {
+    const bump = () => { lastActivity.current = Date.now() }
+    const evs = ['pointerdown', 'keydown', 'pointermove']
+    evs.forEach((e) => window.addEventListener(e, bump, { passive: true }))
+    const t = window.setInterval(() => { if (Date.now() - lastActivity.current > IDLE_LOCK_MS) lock() }, 30_000)
+    return () => { evs.forEach((e) => window.removeEventListener(e, bump)); window.clearInterval(t) }
+  }, [lock])
+
+  const newBook = async () => {
+    if (!profile) return
+    const b = await repos.books.create(profile.id, {
+      title: 'Novo livro', author: profile.name, coverColor: '#24324a', accentColor: '#d6b062', wordGoal: 80000, dailyGoal: 500, synopsis: '',
+    })
+    await repos.chapters.create(profile.id, { bookId: b.id, title: 'Capítulo 1', order: 1, content: '', wordCount: 0 })
+    setBookId(b.id)
+    setMenu(false)
+    go('biblioteca')
+  }
+
+  const words = useLiveQuery(async () => {
+    if (!book) return 0
+    const ch = await db.chapters.where('bookId').equals(book.id).toArray()
+    return ch.filter((c) => !c.deletedAt).reduce((s, c) => s + c.wordCount, 0)
+  }, [book?.id]) ?? 0
+
+  return (
+    <PlayerProvider>
+      <div className="ws">
+        <header className="ws-top">
+          <div className="left">
+            <button className="book-switch" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu">
+              <span className="swatch" style={{ background: book?.coverColor ?? '#5a1a1f' }} />
+              <span style={{ textAlign: 'left' }}>
+                <b>{book?.title ?? 'Sem livro'}</b>
+                <small>{words.toLocaleString('pt-BR')} palavras</small>
+              </span>
+            </button>
+          </div>
+          <div className="right">
+            <SyncBadge />
+            <Pill size="small" variant="ghost" className="icon" onClick={toggleTheme} aria-label={theme === 'claro' ? 'Modo escuro (obsidiana)' : 'Modo claro (pergaminho)'} title={theme === 'claro' ? 'Obsidiana clássica' : 'Pergaminho etéreo'}>
+              {theme === 'claro' ? <IconMoon width={18} /> : <IconSun width={18} />}
+            </Pill>
+            <Pill size="small" variant="ghost" className="icon" onClick={lock} aria-label="Fechar a Caixa (bloquear)" title="Bloquear"><IconLock width={18} /></Pill>
+            <Pill size="small" variant="ghost" className="icon" onClick={signOut} aria-label="Sair" title="Sair"><IconOut width={18} /></Pill>
+          </div>
+          <AnimatePresence>
+            {menu && (
+              <motion.div className="menu glass glass-strong" role="menu" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
+                {books.map((b) => (
+                  <button key={b.id} className="item" role="menuitem" onClick={() => { setBookId(b.id); setMenu(false) }}>
+                    <span className="swatch" style={{ width: 22, height: 30, borderRadius: '2px 5px 5px 2px', background: b.coverColor, flex: 'none' }} />
+                    <span><b className="serif" style={{ fontSize: 17 }}>{b.title}</b><br /><small className="faint">{b.genre || 'Livro'}</small></span>
+                  </button>
+                ))}
+                <button className="item" role="menuitem" onClick={newBook}><IconPlus /> Novo livro</button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </header>
+
+        <main className="ws-main" style={locked ? { visibility: 'hidden' } : undefined} onClick={() => menu && setMenu(false)}>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={mod.id + (book?.id ?? '')}
+              className="module"
+              initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
+              animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none', transform: 'none' } }}
+              exit={{ opacity: 0, y: -8, filter: 'blur(6px)' }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {!book ? (
+                <div className="empty"><h3>Nenhum livro ainda</h3><Pill variant="primary" onClick={newBook}>Criar meu primeiro livro</Pill></div>
+              ) : mod.reserved ? (
+                <Reserved mod={mod} />
+              ) : mod.component ? (
+                <Suspense fallback={<div className="empty"><h3>Abrindo…</h3></div>}>
+                  <mod.component />
+                </Suspense>
+              ) : null}
+            </motion.div>
+          </AnimatePresence>
+        </main>
+
+        <MiniPlayer onOpen={() => go('musica')} />
+        <Dock active={mod.id} go={go} />
+        <AnimatePresence>{locked && <LockScreen />}</AnimatePresence>
+      </div>
+    </PlayerProvider>
+  )
+}

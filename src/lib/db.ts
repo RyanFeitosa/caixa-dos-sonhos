@@ -1,0 +1,247 @@
+import Dexie, { type Table } from 'dexie'
+
+/**
+ * Banco local (IndexedDB via Dexie). Tudo é salvo primeiro aqui: o app funciona 100% offline.
+ *
+ * Todo registro de conteúdo herda `Base`: id global (UUID), dono, timestamps e exclusão lógica.
+ * Isso permite que a futura sincronização em nuvem faça merge por `updatedAt` sem reescrever o banco.
+ */
+export interface Base {
+  id: string
+  ownerId: string
+  createdAt: number
+  updatedAt: number
+  deletedAt?: number | null
+}
+
+export interface Profile {
+  id: string
+  name: string
+  email?: string
+  mode: 'local' | 'conta'
+  passHash: string
+  salt: string
+  iterations: number
+  createdAt: number
+  lastLoginAt?: number
+}
+
+export interface LayoutSettings {
+  trim: 'a5' | '14x21' | '16x23' | 'pocket'
+  font: string
+  fontSize: number
+  leading: number
+  indent: number
+  marginTop: number
+  marginBottom: number
+  marginInner: number
+  marginOuter: number
+  header: 'none' | 'title-chapter' | 'author-title'
+  pageNumbers: 'bottom-center' | 'bottom-outer' | 'top-outer' | 'none'
+  dropCap: boolean
+  chapterOrnament: boolean
+  paragraphSpacing: number
+}
+
+export interface Book extends Base {
+  title: string
+  subtitle?: string
+  author: string
+  genre?: string
+  synopsis?: string
+  coverColor: string
+  accentColor: string
+  wordGoal: number
+  dailyGoal: number
+  layout?: Partial<LayoutSettings>
+}
+
+export interface Chapter extends Base {
+  bookId: string
+  title: string
+  order: number
+  content: string // HTML restrito a <p> com classes literárias
+  wordCount: number
+  trackId?: string | null
+}
+
+export interface Character extends Base {
+  bookId: string
+  name: string
+  role?: string
+  portrait?: string | null
+  bio?: string
+  traumas?: string
+  desires?: string
+  fears?: string
+  lore?: string
+  color?: string
+  gx?: number
+  gy?: number
+}
+
+export interface Relation extends Base {
+  bookId: string
+  fromId: string
+  toId: string
+  kind: string
+  note?: string
+}
+
+export interface Place extends Base {
+  bookId: string
+  name: string
+  kind?: string
+  description?: string
+  image?: string | null
+}
+
+export interface TimelineEvent extends Base {
+  bookId: string
+  title: string
+  when: string
+  order: number
+  description?: string
+}
+
+export interface MapPin {
+  id: string
+  x: number
+  y: number
+  label: string
+  placeId?: string | null
+}
+
+export interface WorldMap extends Base {
+  bookId: string
+  name: string
+  image: string
+  pins: MapPin[]
+}
+
+export interface WorldRule extends Base {
+  bookId: string
+  category: 'epoca' | 'social' | 'politica' | 'magia'
+  title: string
+  description?: string
+}
+
+export interface Scene extends Base {
+  bookId: string
+  title: string
+  summary?: string
+  column: string
+  order: number
+  x: number
+  y: number
+  color?: string
+  chapterId?: string | null
+}
+
+export interface Arc extends Base {
+  bookId: string
+  name: string
+  color: string
+  progress: number
+  note?: string
+}
+
+export interface Track extends Base {
+  name: string
+  kind: 'arquivo' | 'spotify'
+  blob?: Blob
+  url?: string
+  chapterId?: string | null
+}
+
+export interface Setting {
+  key: string // `${ownerId}:${nome}`
+  value: unknown
+}
+
+/** Fila de alterações para a sincronização futura (outbox). */
+export interface Change {
+  seq?: number
+  ownerId: string
+  table: string
+  recordId: string
+  op: 'create' | 'update' | 'delete'
+  at: number
+  synced: 0 | 1
+}
+
+/** Histórico legível exibido no painel de Progresso. */
+export interface Activity {
+  seq?: number
+  ownerId: string
+  bookId?: string
+  table: string
+  label: string
+  op: 'create' | 'update' | 'delete'
+  at: number
+}
+
+export interface DailyStat {
+  id: string // `${ownerId}:${bookId}:${yyyy-mm-dd}`
+  ownerId: string
+  bookId: string
+  date: string
+  words: number
+}
+
+class CaixaDB extends Dexie {
+  profiles!: Table<Profile, string>
+  books!: Table<Book, string>
+  chapters!: Table<Chapter, string>
+  characters!: Table<Character, string>
+  relations!: Table<Relation, string>
+  places!: Table<Place, string>
+  timeline!: Table<TimelineEvent, string>
+  maps!: Table<WorldMap, string>
+  rules!: Table<WorldRule, string>
+  scenes!: Table<Scene, string>
+  arcs!: Table<Arc, string>
+  tracks!: Table<Track, string>
+  settings!: Table<Setting, string>
+  changes!: Table<Change, number>
+  activity!: Table<Activity, number>
+  stats!: Table<DailyStat, string>
+
+  constructor() {
+    super('caixa-dos-sonhos')
+    this.version(1).stores({
+      profiles: 'id, email',
+      books: 'id, ownerId, updatedAt',
+      chapters: 'id, bookId, ownerId, order',
+      characters: 'id, bookId, ownerId',
+      relations: 'id, bookId, ownerId',
+      places: 'id, bookId, ownerId',
+      timeline: 'id, bookId, ownerId, order',
+      maps: 'id, bookId, ownerId',
+      rules: 'id, bookId, ownerId',
+      scenes: 'id, bookId, ownerId',
+      arcs: 'id, bookId, ownerId',
+      tracks: 'id, ownerId',
+      settings: 'key',
+      changes: '++seq, ownerId, synced, [ownerId+synced]',
+      activity: '++seq, ownerId, bookId, at',
+      stats: 'id, [ownerId+bookId], date',
+    })
+  }
+}
+
+export const db = new CaixaDB()
+
+export type SyncedTable =
+  | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks'
+
+export const uid = (): string =>
+  typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2)
+
+export const today = (d = new Date()): string => {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}
