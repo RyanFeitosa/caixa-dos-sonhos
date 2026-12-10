@@ -5,6 +5,15 @@ cd /d "%~dp0"
 echo.
 echo   Caixa dos Sonhos - abrindo no seu computador...
 echo.
+set "PASTA=%~dp0"
+if /i not "%PASTA:\Temp\=%"=="%PASTA%" (
+  echo   Parece que voce abriu este arquivo de dentro do .zip.
+  echo   Extraia a pasta primeiro ^(botao direito no zip, "Extrair tudo"^)
+  echo   e abra o iniciar-windows.bat da pasta extraida. Assim a instalacao
+  echo   acontece so uma vez.
+  pause
+  exit /b 1
+)
 where node >nul 2>nul
 if errorlevel 1 (
   echo   O Node.js nao esta instalado.
@@ -13,17 +22,5 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist node_modules (
-  echo   Primeira vez: instalando as dependencias, isso leva alguns minutos...
-  call npm install
-  if errorlevel 1 ( echo   Falha ao instalar. & pause & exit /b 1 )
-)
-echo   Preparando o app...
-call npm run build
-if errorlevel 1 ( echo   Falha ao montar o app. & pause & exit /b 1 )
-echo.
-echo   Pronto! O app abre em http://localhost:4173
-echo   Deixe esta janela aberta enquanto usa. Para fechar, feche esta janela.
-echo.
-call npm run local
+node scripts\iniciar.mjs
 pause

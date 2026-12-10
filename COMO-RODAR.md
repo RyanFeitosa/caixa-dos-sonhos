@@ -12,7 +12,9 @@ No GitHub, clique em **Code → Download ZIP** e descompacte numa pasta (ou use 
 
 ## 3. Abra o app
 
-- **Windows:** dê dois cliques em `iniciar-windows.bat`.
+- **Windows:** extraia o .zip numa pasta (botão direito → "Extrair tudo") e dê dois cliques em `iniciar-windows.bat` dentro da pasta extraída.
+
+A instalação das dependências acontece só na primeira vez (ou quando o app for atualizado). Nas próximas vezes ele abre direto; só remonta o app se algum arquivo mudou.
 - **Mac/Linux:** no terminal, dentro da pasta, rode `./iniciar-mac-linux.sh`.
 
 Na primeira vez ele instala as dependências (alguns minutos). Depois o navegador abre sozinho em **http://localhost:4173**. Deixe a janela preta aberta enquanto usa.
