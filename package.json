@@ -8,7 +8,9 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "build:preview-online": "vite build --mode artifact"
+    "build:preview-online": "vite build --mode artifact",
+    "local": "vite preview --port 4173 --strictPort --open",
+    "local:rede": "vite preview --port 4173 --strictPort --host"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
@@ -35,5 +37,8 @@
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vite-plugin-pwa": "^2.0.0"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
   }
 }
