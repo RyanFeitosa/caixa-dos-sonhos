@@ -6,6 +6,9 @@ import './styles/modules.css'
 import App from './App'
 import { SessionProvider } from './auth/session'
 import { ToastProvider } from './components/ui'
+import { applyPerfClass } from './lib/perf'
+
+applyPerfClass()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

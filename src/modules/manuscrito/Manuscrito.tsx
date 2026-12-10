@@ -29,7 +29,7 @@ export default function Manuscrito() {
   const [assist, setAssist] = useState<{ open: boolean; mode: AssistMode; range: Range | null }>({ open: false, mode: 'revisao', range: null })
   const editor = useRef<EditorHandle>(null)
   const timer = useRef<number | undefined>(undefined)
-  const pending = useRef<{ id: string; html: string } | null>(null)
+  const pending = useRef<{ id: string; get: () => string } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   const current: Chapter | undefined = useMemo(
@@ -56,8 +56,10 @@ export default function Manuscrito() {
     pending.current = null
     const ch = await db.chapters.get(p.id)
     if (!ch) return
-    const wc = countWords(p.html)
-    await repos.chapters.update(p.id, { content: p.html, wordCount: wc })
+    const html = p.get()
+    const wc = countWords(html)
+    setLiveWords(wc)
+    await repos.chapters.update(p.id, { content: html, wordCount: wc })
     await addWordsToday(ownerId, ch.bookId, wc - ch.wordCount)
     setSaved('salvo')
   }, [ownerId])
@@ -69,13 +71,13 @@ export default function Manuscrito() {
     return () => { window.removeEventListener('pagehide', before); window.clearTimeout(timer.current); void flush() }
   }, [flush])
 
-  const onChange = useCallback((html: string) => {
+  const onChange = useCallback((get: () => string) => {
     if (!current) return
-    pending.current = { id: current.id, html }
-    setSaved('salvando')
-    setLiveWords(countWords(html))
+    pending.current = { id: current.id, get }
+    setSaved((v) => (v === 'salvando' ? v : 'salvando'))
     window.clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => void flush(), 700)
+    // contagem de palavras e gravação só quando a digitação dá uma pausa (não a cada tecla)
+    timer.current = window.setTimeout(() => void flush(), 600)
   }, [current, flush])
 
   const switchTo = async (id: string) => {

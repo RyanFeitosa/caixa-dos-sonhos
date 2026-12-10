@@ -1,6 +1,8 @@
-import { motion } from 'framer-motion'
-import { IconLogo, IconMoon, IconSun, IconVault, IconCloud, IconQuill } from '../components/icons'
+import { motion, useInView } from 'framer-motion'
+import { useRef } from 'react'
+import { IconMoon, IconSun, IconVault, IconCloud, IconQuill } from '../components/icons'
 import { Pill, TiltCard } from '../components/ui'
+import { Logo } from '../components/Logo'
 import { useSession } from './session'
 
 const rise = {
@@ -18,8 +20,7 @@ function NodePreview() {
           initial={{ pathLength: 0 }} whileInView={{ pathLength: 1 }} transition={{ delay: i * 0.15, duration: 0.8 }} />
       ))}
       {nodes.map(([x, y], i) => (
-        <motion.circle key={i} cx={x} cy={y} r={i === 0 ? 11 : 8} fill={i === 0 ? 'var(--crimson)' : 'var(--paper)'} stroke="var(--gold)"
-          animate={{ cy: [y, y - 4, y] }} transition={{ duration: 3 + i * 0.4, repeat: Infinity }} />
+        <circle key={i} className="bob" style={{ animationDuration: `${3 + i * 0.4}s` }} cx={x} cy={y} r={i === 0 ? 11 : 8} fill={i === 0 ? 'var(--crimson)' : 'var(--paper)'} stroke="var(--gold)" />
       ))}
     </svg>
   )
@@ -34,10 +35,12 @@ const PILLARS = [
 
 export function Landing({ onEnter }: { onEnter: () => void }) {
   const { theme, toggleTheme } = useSession()
+  const pillarsRef = useRef<HTMLDivElement>(null)
+  const pillarsLive = useInView(pillarsRef)
   return (
     <div className="landing">
       <motion.nav className="topnav glass" initial={{ y: -40, opacity: 0, x: '-50%' }} animate={{ y: 0, opacity: 1, x: '-50%' }} transition={{ delay: 0.2, duration: 0.8 }}>
-        <div className="brand"><IconLogo width={26} height={26} /><span>Caixa dos Sonhos</span></div>
+        <div className="brand"><Logo size={30} /><Logo variant="texto" size={22} className="brand-text" /></div>
         <a className="navlink" href="#recursos" onClick={(e) => { e.preventDefault(); document.getElementById('recursos')?.scrollIntoView({ behavior: 'smooth' }) }}>Recursos</a>
         <a className="navlink" href="#sobre" onClick={(e) => { e.preventDefault(); document.getElementById('sobre')?.scrollIntoView({ behavior: 'smooth' }) }}>Sobre</a>
         <Pill size="small" variant="ghost" className="icon" onClick={toggleTheme} aria-label={theme === 'claro' ? 'Modo escuro' : 'Modo claro'}>
@@ -48,6 +51,9 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
 
       <section className="hero">
         <div>
+          <motion.div className="hero-emblem" initial={{ opacity: 0, y: 20, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}>
+            <Logo size={150} />
+          </motion.div>
           <motion.h1 className="display" variants={rise} initial="hidden" animate="show" custom={0}>
             Onde mundos<br />ganham <em>alma.</em>
           </motion.h1>
@@ -67,7 +73,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
       <section className="section" id="recursos">
         <motion.h2 className="display" initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.8 }}>Quatro pilares, um só universo</motion.h2>
         <p className="sub">Tudo o que um livro precisa para nascer: da primeira faísca ao arquivo pronto para a gráfica.</p>
-        <div className="pillars">
+        <div className={`pillars ${pillarsLive ? 'live' : ''}`} ref={pillarsRef}>
           {PILLARS.map((p, i) => (
             <motion.div key={p.t} initial={{ opacity: 0, y: 40 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, margin: '-60px' }} transition={{ delay: i * 0.12, duration: 0.8 }}>
               <TiltCard className="pillar">
@@ -99,7 +105,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
           </TiltCard>
         </div>
       </section>
-      <footer className="footer">Caixa dos Sonhos · feita com carinho para quem escreve mundos</footer>
+      <footer className="footer"><Logo variant="completo" size={120} /><p>Feita com carinho para quem escreve mundos</p></footer>
     </div>
   )
 }

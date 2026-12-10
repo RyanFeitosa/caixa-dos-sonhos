@@ -3,8 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type FormEvent } from 'react'
 import { db } from '../lib/db'
 import { passwordStrength } from '../lib/vault'
-import { IconLogo, IconX } from '../components/icons'
+import { IconX } from '../components/icons'
 import { Field, Pill, Tabs } from '../components/ui'
+import { Logo } from '../components/Logo'
 import { useSession } from './session'
 
 type Tab = 'local' | 'conta'
@@ -107,7 +108,7 @@ export function AuthModal({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <Pill size="small" variant="ghost" className="icon close" onClick={onClose} aria-label="Fechar"><IconX /></Pill>
-        <div style={{ display: 'grid', placeItems: 'center', marginBottom: 10 }}><IconLogo width={44} height={44} /></div>
+        <div style={{ display: 'grid', placeItems: 'center', marginBottom: 6 }}><Logo variant="completo" size={120} /></div>
         <h2 className="display">Abrir a Caixa</h2>
         <p className="sub">Sua história espera por você.</p>
 

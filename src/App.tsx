@@ -12,7 +12,7 @@ import { useHash } from './lib/hash'
  * Transições cinematográficas por dissolução com desfoque.
  */
 export default function App() {
-  const { profile } = useSession()
+  const { profile, theme } = useSession()
   const [hash, go] = useHash()
   const inWorkspace = !!profile
 
@@ -24,14 +24,14 @@ export default function App() {
 
   return (
     <>
-      <Sky dim={inWorkspace} scrollParallax={!inWorkspace} />
+      <Sky dim={inWorkspace} scrollParallax={!inWorkspace} theme={theme} />
       <AnimatePresence mode="wait">
         {inWorkspace ? (
-          <motion.div key="ws" initial={{ opacity: 0, filter: 'blur(14px)' }} animate={{ opacity: 1, filter: 'blur(0px)', transitionEnd: { filter: 'none' } }} exit={{ opacity: 0, filter: 'blur(14px)' }} transition={{ duration: 0.9 }}>
+          <motion.div key="ws" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1, transitionEnd: { transform: 'none' } }} exit={{ opacity: 0 }} transition={{ duration: 0.7 }}>
             <Workspace route={hash} go={go} />
           </motion.div>
         ) : (
-          <motion.div key="landing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.04, filter: 'blur(16px)' }} transition={{ duration: 0.9 }}>
+          <motion.div key="landing" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, scale: 1.04 }} transition={{ duration: 0.7 }}>
             <Landing onEnter={() => go('entrar')} />
           </motion.div>
         )}

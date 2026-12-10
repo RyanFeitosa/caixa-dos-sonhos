@@ -5,7 +5,8 @@ import { useSession } from '../auth/session'
 import { db } from '../lib/db'
 import { repos } from '../lib/repository'
 import { syncEngine } from '../lib/sync'
-import { IconLock, IconMoon, IconOut, IconPlus, IconSun, IconLogo } from '../components/icons'
+import { IconLock, IconMoon, IconOut, IconPlus, IconSun } from '../components/icons'
+import { Logo } from '../components/Logo'
 import { Pill } from '../components/ui'
 import { PlayerProvider } from '../modules/musica/player'
 import { MiniPlayer } from '../modules/musica/MiniPlayer'
@@ -14,30 +15,35 @@ import { DEFAULT_MODULE, MODULES, findModule } from './modules'
 
 const IDLE_LOCK_MS = 15 * 60 * 1000
 
-function Dock({ active, go }: { active: string; go: (id: string) => void }) {
+/** Navegação lateral recolhível (no celular vira uma barra inferior). */
+function SideNav({ active, go, collapsed, toggle }: { active: string; go: (id: string) => void; collapsed: boolean; toggle: () => void }) {
   return (
-    <nav className="dock-wrap" aria-label="Módulos">
-      <motion.div className="dock glass glass-strong" initial={{ y: 80, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ delay: 0.3, type: 'spring', stiffness: 160, damping: 22 }}>
+    <nav className={`sidenav glass glass-strong ${collapsed ? 'collapsed' : ''}`} aria-label="Módulos">
+      <div className="sidenav-head">
+        <Logo size={34} />
+        {!collapsed && <Logo variant="texto" size={24} className="sidenav-brand" />}
+        <button className="sidenav-toggle" onClick={toggle} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir' : 'Recolher'}>
+          {collapsed ? '»' : '«'}
+        </button>
+      </div>
+      <div className="sidenav-items">
         {MODULES.map((m, i) => (
           <span key={m.id} style={{ display: 'contents' }}>
-            {i === 7 && <span className="dock-sep" />}
-            <motion.button
-              className={`dock-item ${m.reserved ? 'reserved' : ''}`}
+            {i === 7 && <span className="sidenav-sep" />}
+            <button
+              className={`navitem ${m.reserved ? 'reserved' : ''}`}
               aria-current={active === m.id ? 'page' : undefined}
               title={m.reserved ? `${m.title} (em breve)` : m.title}
               onClick={() => go(m.id)}
-              whileHover={{ y: -6, scale: 1.12 }}
-              whileTap={{ scale: 0.92 }}
-              transition={{ type: 'spring', stiffness: 400, damping: 18 }}
             >
-              {active === m.id && <motion.i layoutId="dock-active" className="active-bg" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
-              <span className="dock-num">{m.n}</span>
+              {active === m.id && <motion.i layoutId="nav-active" className="active-bg" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
               <m.Icon />
-              <small>{m.label}</small>
-            </motion.button>
+              <span className="navlabel">{m.label}</span>
+              {m.reserved && <small className="navsoon">em breve</small>}
+            </button>
           </span>
         ))}
-      </motion.div>
+      </div>
     </nav>
   )
 }
@@ -55,7 +61,7 @@ function LockScreen() {
   return (
     <motion.div className="lock-screen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <motion.form className="auth glass glass-strong" onSubmit={submit} initial={{ scale: 0.95, y: 20 }} animate={{ scale: 1, y: 0 }}>
-        <div style={{ display: 'grid', placeItems: 'center', marginBottom: 10 }}><IconLogo width={44} height={44} /></div>
+        <div style={{ display: 'grid', placeItems: 'center', marginBottom: 6 }}><Logo variant="completo" size={120} /></div>
         <h2 className="display">Caixa fechada</h2>
         <p className="sub">{profile?.name}, digite sua senha para continuar.</p>
         <div style={{ display: 'grid', gap: 12 }}>
@@ -82,6 +88,8 @@ function SyncBadge() {
 export function Workspace({ route, go }: { route: string; go: (h: string) => void }) {
   const { profile, book, books, setBookId, theme, toggleTheme, lock, locked, signOut } = useSession()
   const [menu, setMenu] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('cds:nav') === '1' } catch { return false } })
+  const toggleNav = () => setCollapsed((c) => { try { localStorage.setItem('cds:nav', c ? '0' : '1') } catch { /* */ } return !c })
   const mod = findModule(route) ?? findModule(DEFAULT_MODULE)!
   const lastActivity = useRef(Date.now())
 
@@ -115,7 +123,7 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
 
   return (
     <PlayerProvider>
-      <div className="ws">
+      <div className={`ws ${collapsed ? 'nav-collapsed' : ''}`}>
         <header className="ws-top">
           <div className="left">
             <button className="book-switch" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu">
@@ -154,10 +162,10 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
             <motion.div
               key={mod.id + (book?.id ?? '')}
               className="module"
-              initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
-              animate={{ opacity: 1, y: 0, filter: 'blur(0px)', transitionEnd: { filter: 'none', transform: 'none' } }}
-              exit={{ opacity: 0, y: -8, filter: 'blur(6px)' }}
-              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0, transitionEnd: { transform: 'none' } }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
             >
               {!book ? (
                 <div className="empty"><h3>Nenhum livro ainda</h3><Pill variant="primary" onClick={newBook}>Criar meu primeiro livro</Pill></div>
@@ -173,7 +181,7 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
         </main>
 
         <MiniPlayer onOpen={() => go('musica')} />
-        <Dock active={mod.id} go={go} />
+        <SideNav active={mod.id} go={go} collapsed={collapsed} toggle={toggleNav} />
         <AnimatePresence>{locked && <LockScreen />}</AnimatePresence>
       </div>
     </PlayerProvider>

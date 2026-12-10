@@ -9,10 +9,33 @@ export interface EditorHandle {
 
 interface Props {
   initialHtml: string
-  onChange: (html: string) => void
+  /** Avisa que houve alteração; o HTML só é serializado quando quem salva pedir (barato por tecla). */
+  onChange: (getHtml: () => string) => void
   fontSize: number
   placeholder?: string
   onSelectionChange?: (range: Range | null) => void
+}
+
+function classifyP(p: Element) {
+  const cls = classify(p.textContent ?? '')
+  if (p.className !== cls) {
+    if (cls) p.className = cls
+    else p.removeAttribute('class')
+  }
+  if (p.hasAttribute('style')) p.removeAttribute('style')
+}
+
+/** Versão rápida para cada tecla: só o parágrafo do cursor e vizinhos. */
+function normalizeAtCaret(root: HTMLElement) {
+  const first = root.firstChild, last = root.lastChild
+  if ((first && first.nodeName !== 'P') || (last && last.nodeName !== 'P')) return normalize(root)
+  const sel = window.getSelection()
+  const node = sel?.anchorNode
+  const p = (node?.nodeType === Node.ELEMENT_NODE ? (node as Element) : node?.parentElement)?.closest('p')
+  if (!p || !root.contains(p)) return
+  classifyP(p)
+  if (p.previousElementSibling) classifyP(p.previousElementSibling)
+  if (p.nextElementSibling) classifyP(p.nextElementSibling)
 }
 
 /** Garante que todo conteúdo esteja em <p> e marca falas e quebras de cena. */
@@ -28,14 +51,7 @@ function normalize(root: HTMLElement) {
       root.replaceChild(p, node)
     }
   })
-  root.querySelectorAll('p').forEach((p) => {
-    const cls = classify(p.textContent ?? '')
-    if (p.className !== cls) {
-      if (cls) p.className = cls
-      else p.removeAttribute('class')
-    }
-    p.removeAttribute('style')
-  })
+  root.querySelectorAll('p').forEach(classifyP)
 }
 
 function placeCaret(node: Node, offset: number) {
@@ -60,13 +76,15 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ initialH
   const changeRef = useRef(onChange)
   changeRef.current = onChange
 
-  const emit = () => {
-    if (!el.current) return
-    normalize(el.current)
-    changeRef.current(el.current.innerHTML)
+  const emit = (full = false) => {
+    const node = el.current
+    if (!node) return
+    if (full) normalize(node)
+    else normalizeAtCaret(node)
+    changeRef.current(() => node.innerHTML)
   }
 
-  useImperativeHandle(ref, () => ({ get el() { return el.current }, commit: emit }))
+  useImperativeHandle(ref, () => ({ get el() { return el.current }, commit: () => emit(true) }))
 
   useEffect(() => {
     if (!el.current) return
@@ -143,7 +161,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ initialH
     const lines = text.split(/\r?\n+/).map((l) => l.trim()).filter(Boolean)
     if (lines.length <= 1) document.execCommand('insertText', false, text.trim())
     else document.execCommand('insertHTML', false, lines.map((l) => `<p>${escapeHtml(l)}</p>`).join(''))
-    emit()
+    emit(true)
   }
 
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -164,7 +182,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ initialH
       aria-label="Texto do capítulo"
       data-placeholder={placeholder}
       style={{ fontSize }}
-      onInput={emit}
+      onInput={() => emit()}
       onFocus={onFocus}
       onPaste={onPaste}
       onKeyDown={onKeyDown}
