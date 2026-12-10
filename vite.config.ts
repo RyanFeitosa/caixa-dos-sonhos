@@ -4,11 +4,15 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 // Caixa dos Sonhos — PWA offline-first.
 // base './' permite servir o build em qualquer subcaminho (GitHub Pages, prévias, etc.).
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  // `vite build --mode artifact`: prévia sem service worker e com fontes do Google Fonts.
+  const artifact = mode === 'artifact'
+  return {
   base: './',
+  resolve: artifact ? { alias: [{ find: /^(.*)\/styles\/fonts\.css$/, replacement: '$1/styles/fonts-web.css' }] } : undefined,
   plugins: [
     react(),
-    VitePWA({
+    !artifact && VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',
       includeAssets: ['favicon.png', 'icons/apple-touch-icon.png'],
@@ -37,5 +41,7 @@ export default defineConfig({
   ],
   build: {
     chunkSizeWarningLimit: 1500,
+    outDir: artifact ? 'dist-artifact' : 'dist',
   },
+  }
 })
