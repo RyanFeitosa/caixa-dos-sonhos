@@ -1,6 +1,7 @@
 import { motion, useMotionValue, useScroll, useSpring, useTransform, type MotionValue } from 'framer-motion'
 import { useEffect } from 'react'
 import { lowPower } from '../lib/perf'
+import { usePrefs } from '../lib/prefs'
 
 /**
  * Fundo atmosférico: uma pintura de paisagem fantástica (public/arte) com véu na cor do tema.
@@ -15,7 +16,9 @@ export function Sky({ dim = false, scrollParallax = false }: { dim?: boolean; sc
   const pyPointer = useSpring(my, { stiffness: 40, damping: 20 })
   const { scrollY } = useScroll()
   const py = useTransform([pyPointer, scrollY] as MotionValue<number>[], ([a, s]: number[]) => a + (scrollParallax ? -s * 0.06 : 0))
+  const { prefs, customBg } = usePrefs()
   const still = dim || lowPower()
+  const fundo = prefs.fundo === 'minha' && !customBg ? 'paisagem' : prefs.fundo
 
   useEffect(() => {
     if (still) { mx.set(0); my.set(0); return }
@@ -37,16 +40,21 @@ export function Sky({ dim = false, scrollParallax = false }: { dim?: boolean; sc
 
   return (
     <div className={`sky ${dim ? 'dim' : ''}`} aria-hidden="true">
-      <motion.div className="sky-layer sky-art" style={still ? undefined : { x: px, y: py }}>
-        <img
-          src="./arte/paisagem-1600.webp"
-          srcSet="./arte/paisagem-960.webp 960w, ./arte/paisagem-1600.webp 1600w"
-          sizes="100vw"
-          alt=""
-          decoding="async"
-          fetchPriority="high"
-        />
-      </motion.div>
+      {fundo !== 'liso' && (
+        <motion.div className={`sky-layer sky-art fundo-${fundo}`} style={still ? undefined : { x: px, y: py }}>
+          {fundo === 'paisagem' && (
+            <img
+              src="./arte/paisagem-1600.webp"
+              srcSet="./arte/paisagem-960.webp 960w, ./arte/paisagem-1600.webp 1600w"
+              sizes="100vw"
+              alt=""
+              decoding="async"
+              fetchPriority="high"
+            />
+          )}
+          {fundo === 'minha' && customBg && <img src={customBg} alt="" decoding="async" />}
+        </motion.div>
+      )}
       <div className="sky-sun" />
       <div className="sky-veil" />
     </div>

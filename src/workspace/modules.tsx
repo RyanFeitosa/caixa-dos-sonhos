@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
 import {
-  IconBoard, IconLayout, IconLibrary, IconMusic, IconProgress, IconQuill, IconScroll, IconTower, IconUniverse, IconVault,
+  IconBoard, IconGear, IconLayout, IconLibrary, IconMusic, IconProgress, IconQuill, IconScroll, IconTower, IconUniverse, IconVault,
 } from '../components/icons'
 
 /**
@@ -30,6 +30,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'reservado-8', n: 8, label: 'Línguas', title: 'Torre das Línguas', sub: 'Espaço reservado para um novo módulo.', Icon: IconTower, reserved: true },
   { id: 'reservado-9', n: 9, label: 'Sábios', title: 'Biblioteca dos Sábios', sub: 'Espaço reservado para um novo módulo.', Icon: IconScroll, reserved: true },
   { id: 'reservado-10', n: 10, label: 'Cofre', title: 'Cofre', sub: 'Espaço reservado para um novo módulo.', Icon: IconVault, reserved: true },
+  { id: 'configuracoes', n: 11, label: 'Configurações', title: 'Configurações', sub: 'Aparência, escrita, seus dados e segurança.', Icon: IconGear, component: lazy(() => import('../modules/configuracoes/Configuracoes')) },
 ]
 
 export const DEFAULT_MODULE = 'manuscrito'

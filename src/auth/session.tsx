@@ -4,7 +4,12 @@ import { db, uid, type Book, type Profile } from '../lib/db'
 import { repos } from '../lib/repository'
 import { hashPassword, verifyPassword } from '../lib/vault'
 
-type Theme = 'claro' | 'escuro'
+export type Theme = 'claro' | 'escuro' | 'glass'
+export const THEMES: { id: Theme; label: string; sub: string }[] = [
+  { id: 'escuro', label: 'Obsidiana', sub: 'Escuro e aconchegante, para a noite.' },
+  { id: 'claro', label: 'Pergaminho', sub: 'Claro como papel antigo, para o dia.' },
+  { id: 'glass', label: 'Vidro', sub: 'Painéis de vidro sobre a paisagem.' },
+]
 
 interface SessionValue {
   profile: Profile | null
@@ -13,6 +18,9 @@ interface SessionValue {
   setBookId: (id: string) => void
   theme: Theme
   toggleTheme: () => void
+  setTheme: (t: Theme) => void
+  changePassword: (oldPw: string, newPw: string) => Promise<boolean>
+  updateProfile: (patch: Partial<Profile>) => Promise<void>
   locked: boolean
   lock: () => void
   unlock: (password: string) => Promise<boolean>
@@ -53,7 +61,10 @@ async function seedFirstBook(ownerId: string, authorName: string) {
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [profileId, setProfileId] = useState<string | null>(() => safeGet(globalThis.sessionStorage, SESSION_KEY))
   const [bookId, setBookIdState] = useState<string | null>(null)
-  const [theme, setTheme] = useState<Theme>(() => (safeGet(globalThis.localStorage, THEME_KEY) as Theme) || 'escuro')
+  const [theme, setTheme] = useState<Theme>(() => {
+    const t = safeGet(globalThis.localStorage, THEME_KEY)
+    return t === 'claro' || t === 'glass' ? t : 'escuro'
+  })
   const [locked, setLocked] = useState(false)
   const [activeChapterId, setActiveChapterId] = useState<string | null>(null)
 
@@ -126,14 +137,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setLocked(false)
   }, [])
 
+  const changePassword = useCallback(async (oldPw: string, newPw: string) => {
+    if (!profile || !(await verifyPassword(oldPw, profile.passHash, profile.salt, profile.iterations))) return false
+    const h = await hashPassword(newPw)
+    await db.profiles.update(profile.id, { passHash: h.hash, salt: h.salt, iterations: h.iterations })
+    return true
+  }, [profile])
+
+  const updateProfile = useCallback(async (patch: Partial<Profile>) => {
+    if (!profile) return
+    const { id: _id, passHash: _h, salt: _s, iterations: _i, ...safe } = patch
+    await db.profiles.update(profile.id, safe)
+  }, [profile])
+
   const book = books.find((b) => b.id === bookId) ?? books[0] ?? null
 
   const value = useMemo<SessionValue>(() => ({
     profile, books, book, setBookId, theme,
-    toggleTheme: () => setTheme((t) => (t === 'claro' ? 'escuro' : 'claro')),
+    toggleTheme: () => setTheme((t) => (t === 'escuro' ? 'claro' : t === 'claro' ? 'glass' : 'escuro')),
+    setTheme, changePassword, updateProfile,
     locked, lock: () => setLocked(true), unlock, signIn, signInByEmail, createProfile, signOut,
     activeChapterId, setActiveChapterId,
-  }), [profile, books, book, setBookId, theme, locked, unlock, signIn, signInByEmail, createProfile, signOut, activeChapterId])
+  }), [profile, books, book, setBookId, theme, locked, unlock, signIn, signInByEmail, createProfile, signOut, activeChapterId, changePassword, updateProfile])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

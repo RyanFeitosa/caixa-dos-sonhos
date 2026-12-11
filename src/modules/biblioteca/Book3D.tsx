@@ -59,11 +59,18 @@ function canvasTex(w: number, h: number, draw: (ctx: CanvasRenderingContext2D) =
   return t
 }
 
-function useBookTextures(book: Book, depth: number, ready: boolean) {
+function useBookTextures(book: Book, depth: number, ready: boolean, art: HTMLImageElement | null) {
   return useMemo(() => {
     const fw = 700, fh = 1050
     const accent = book.accentColor || '#d6b062'
     const front = canvasTex(fw, fh, (ctx) => {
+      if (art) {
+        // arte da capa enviada pela autora, recortada para preencher (object-fit: cover)
+        const r = Math.max(fw / art.width, fh / art.height)
+        const w = art.width * r, h = art.height * r
+        ctx.drawImage(art, (fw - w) / 2, (fh - h) / 2, w, h)
+        return
+      }
       leather(ctx, fw, fh, book.coverColor)
       frame(ctx, fw, fh, accent)
       ctx.fillStyle = accent
@@ -114,11 +121,11 @@ function useBookTextures(book: Book, depth: number, ready: boolean) {
     pagesTop.center.set(0.5, 0.5)
     pagesTop.rotation = Math.PI / 2
     return { front, back, spine, pages, pagesTop }
-  }, [book.title, book.subtitle, book.author, book.synopsis, book.coverColor, book.accentColor, depth, ready])
+  }, [book.title, book.subtitle, book.author, book.synopsis, book.coverColor, book.accentColor, depth, ready, art])
 }
 
-function BookMesh({ book, depth, ready }: { book: Book; depth: number; ready: boolean }) {
-  const tex = useBookTextures(book, depth, ready)
+function BookMesh({ book, depth, ready, art }: { book: Book; depth: number; ready: boolean; art: HTMLImageElement | null }) {
+  const tex = useBookTextures(book, depth, ready, art)
   const group = useRef<THREE.Group>(null)
   const mats = useMemo(() => [
     new THREE.MeshStandardMaterial({ map: tex.pages, roughness: 0.9 }), // +x: corte das páginas
@@ -142,6 +149,13 @@ function BookMesh({ book, depth, ready }: { book: Book; depth: number; ready: bo
 export default function Book3D({ book, pages }: { book: Book; pages: number }) {
   const depth = Math.min(0.7, Math.max(0.16, pages * 0.0016))
   const [ready, setReady] = useState(false)
+  const [art, setArt] = useState<HTMLImageElement | null>(null)
+  useEffect(() => {
+    if (!book.coverImage) { setArt(null); return }
+    const img = new Image()
+    img.onload = () => setArt(img)
+    img.src = book.coverImage
+  }, [book.coverImage])
   // Gira sozinho por alguns segundos e depois só renderiza quando a autora mexe (economiza GPU/bateria).
   const [spinning, setSpinning] = useState(true)
   useEffect(() => { const t = setTimeout(() => setSpinning(false), 9000); return () => clearTimeout(t) }, [book.id])
@@ -157,7 +171,7 @@ export default function Book3D({ book, pages }: { book: Book; pages: number }) {
       <directionalLight position={[3, 4, 5]} intensity={1.6} color="#ffe2b0" />
       <directionalLight position={[-4, 2, -3]} intensity={0.6} color="#9fb6ff" />
       <pointLight position={[0, -2, 3]} intensity={0.4} color="#ff9a6a" />
-      <BookMesh book={book} depth={depth} ready={ready} />
+      <BookMesh book={book} depth={depth} ready={ready} art={art} />
       <ContactShadows position={[0, -1.25, 0]} opacity={0.45} scale={6} blur={2.6} far={2} frames={1} resolution={256} />
       <OrbitControls enablePan={false} minDistance={2.4} maxDistance={6} autoRotate={spinning} autoRotateSpeed={1.2} enableDamping={false} />
     </Canvas>

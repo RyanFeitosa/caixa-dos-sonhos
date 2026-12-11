@@ -1,6 +1,6 @@
 import { motion, useInView } from 'framer-motion'
 import { useRef } from 'react'
-import { IconMoon, IconSun, IconVault, IconCloud, IconQuill } from '../components/icons'
+import { IconMoon, IconSun, IconVault, IconCloud, IconQuill, IconGlass } from '../components/icons'
 import { Pill, TiltCard } from '../components/ui'
 import { Logo } from '../components/Logo'
 import { useSession } from './session'
@@ -43,8 +43,8 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
         <div className="brand"><Logo size={30} /><Logo variant="texto" size={22} className="brand-text" /></div>
         <a className="navlink" href="#recursos" onClick={(e) => { e.preventDefault(); document.getElementById('recursos')?.scrollIntoView({ behavior: 'smooth' }) }}>Recursos</a>
         <a className="navlink" href="#sobre" onClick={(e) => { e.preventDefault(); document.getElementById('sobre')?.scrollIntoView({ behavior: 'smooth' }) }}>Sobre</a>
-        <Pill size="small" variant="ghost" className="icon" onClick={toggleTheme} aria-label={theme === 'claro' ? 'Modo escuro' : 'Modo claro'}>
-          {theme === 'claro' ? <IconMoon width={18} /> : <IconSun width={18} />}
+        <Pill size="small" variant="ghost" className="icon" onClick={toggleTheme} aria-label="Trocar tema" title="Trocar tema (Obsidiana, Pergaminho, Vidro)">
+          {theme === 'escuro' ? <IconMoon width={18} /> : theme === 'claro' ? <IconSun width={18} /> : <IconGlass width={18} />}
         </Pill>
         <Pill size="small" variant="primary" onClick={onEnter}>Entrar</Pill>
       </motion.nav>
