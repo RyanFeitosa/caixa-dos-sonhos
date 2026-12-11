@@ -1,51 +1,106 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useWorkspace } from '../../auth/session'
-import { db, today, type Chapter } from '../../lib/db'
-import { addWordsToday, countWords, repos } from '../../lib/repository'
+import { db, today, type Chapter, type Character } from '../../lib/db'
+import { addWordsToday, countWords, repos, setSetting } from '../../lib/repository'
 import { importDocx } from '../../lib/text'
+import { usePrefs } from '../../lib/prefs'
+import { findContradictions, findRepetitions, nameForms, plainFromHtml, strip, tokenize, topRepeated, type Issue } from '../../lib/guardian'
+import { lemmaKey } from '../../lib/thesaurus'
 import { IconFocus, IconPlus, IconSpark, IconTrash, IconUpload } from '../../components/icons'
 import { Pill, Portal, useToast } from '../../components/ui'
+import { DEFAULT_LAYOUT, MM, TRIMS } from '../diagramacao/paginate'
 import { Editor, type EditorHandle } from './Editor'
 import { Assistant, type AssistMode } from './Assistant'
+import { WordPop, type Pop } from './WordPop'
+import { SidePanel, type PanelTab } from './SidePanel'
+import { buildIndex, caretFromPoint, offsetOf, pageStarts, paint, rangeOf, type TextIndex } from './textmap'
 
-const WORDS_PER_PAGE = 260
+type Mark = { kind: 'rep' | 'contra' | 'nome'; start: number; end: number; key?: string; count?: number; issue?: Issue; char?: Character }
+interface GuardPrefs { issues: string[]; words: string[] }
+
+const ls = { get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* */ } } }
 
 export default function Manuscrito() {
   const { ownerId, book, activeChapterId, setActiveChapterId } = useWorkspace()
+  const { prefs } = usePrefs()
   const toast = useToast()
   const chapters = useLiveQuery(
     async () => (book ? (await repos.chapters.listByBook(book.id)).sort((a, b) => a.order - b.order) : []),
     [book?.id],
   )
+  const chars = useLiveQuery(() => (book ? repos.characters.listByBook(book.id) : []), [book?.id]) ?? []
+  const places = useLiveQuery(() => (book ? repos.places.listByBook(book.id) : []), [book?.id]) ?? []
   const todayWords = useLiveQuery(async () => (book ? (await db.stats.get(`${ownerId}:${book.id}:${today()}`))?.words ?? 0 : 0), [book?.id]) ?? 0
+  const guardKey = `guardiao:${book?.id}`
+  const guardRow = useLiveQuery(() => db.settings.get(`${ownerId}:${guardKey}`), [ownerId, guardKey])
+  const gv = (guardRow?.value as Partial<GuardPrefs>) ?? {}
+  const guard: GuardPrefs = { issues: gv.issues ?? [], words: gv.words ?? [] }
+
   const [focus, setFocus] = useState(false)
-  const [side, setSide] = useState(() => window.innerWidth > 900)
-  const [fontSize, setFontSize] = useState(21)
+  const [side, setSide] = useState(() => window.innerWidth > 1100)
+  const [panel, setPanel] = useState(() => window.innerWidth > 1280 && ls.get('cds:ms-panel') !== '0')
+  const [panelTab, setPanelTab] = useState<PanelTab>('guardiao')
+  const [zoom, setZoom] = useState(() => Number(ls.get('cds:ms-zoom')) || 0)
+  const [fitZoom, setFitZoom] = useState(1.3)
   const [saved, setSaved] = useState<'salvo' | 'salvando'>('salvo')
   const [liveWords, setLiveWords] = useState<number | null>(null)
+  const [paras, setParas] = useState(0)
   const [range, setRange] = useState<Range | null>(null)
   const [assist, setAssist] = useState<{ open: boolean; mode: AssistMode; range: Range | null }>({ open: false, mode: 'revisao', range: null })
+  const [issues, setIssues] = useState<Issue[]>([])
+  const [repeated, setRepeated] = useState<{ key: string; word: string; count: number }[]>([])
+  const [scanning, setScanning] = useState(false)
+  const [pop, setPop] = useState<Pop | null>(null)
+  const [starts, setStarts] = useState<number[]>([])
+  const [markers, setMarkers] = useState<{ y: number; n: number }[]>([])
+  const [caretPage, setCaretPage] = useState(1)
+
   const editor = useRef<EditorHandle>(null)
+  const [stageEl, stageRef] = useState<HTMLElement | null>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const timer = useRef<number | undefined>(undefined)
+  const scanTimer = useRef<number | undefined>(undefined)
+  const pageTimer = useRef<number | undefined>(undefined)
   const pending = useRef<{ id: string; get: () => string } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const idxRef = useRef<TextIndex | null>(null)
+  const marksRef = useRef<Mark[]>([])
+  const jumpRef = useRef<Issue | null>(null)
+  const plainCache = useRef(new Map<string, { at: number; text: string }>())
+
+  const L = useMemo(() => ({ ...DEFAULT_LAYOUT, ...(book?.layout ?? {}) }), [book?.layout])
+  const trim = TRIMS[L.trim]
+  const z = zoom || fitZoom
 
   const current: Chapter | undefined = useMemo(
     () => chapters?.find((c) => c.id === activeChapterId) ?? chapters?.[0],
     [chapters, activeChapterId],
   )
+  const chapterIndex = chapters && current ? chapters.findIndex((c) => c.id === current.id) : 0
 
   useEffect(() => { if (current && current.id !== activeChapterId) setActiveChapterId(current.id) }, [current, activeChapterId, setActiveChapterId])
 
-  // Modo foco: some com a barra superior e o dock.
+  // Zoom que cabe na tela (a proporção da página impressa nunca muda; só a escala)
+  useLayoutEffect(() => {
+    const el = stageEl
+    if (!el) return
+    const fit = () => setFitZoom(Math.max(0.6, Math.min(1.7, (el.clientWidth - 24) / (trim.w * MM))))
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [trim.w, side, panel, stageEl])
+
+  // Modo foco: o entorno fica borrado e só o texto ganha destaque.
   useEffect(() => {
     document.body.classList.toggle('foco', focus)
-    return () => document.body.classList.remove('foco')
-  }, [focus])
+    document.body.dataset.focoBlur = focus ? prefs.focoBlur : ''
+    return () => { document.body.classList.remove('foco'); delete document.body.dataset.focoBlur }
+  }, [focus, prefs.focoBlur])
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setFocus(false) }
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setFocus(false); setPop(null) } }
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [])
@@ -64,27 +119,201 @@ export default function Manuscrito() {
     setSaved('salvo')
   }, [ownerId])
 
-  // Salva ao sair do capítulo/módulo e ao fechar a aba.
   useEffect(() => {
     const before = () => { void flush() }
     window.addEventListener('pagehide', before)
     return () => { window.removeEventListener('pagehide', before); window.clearTimeout(timer.current); void flush() }
   }, [flush])
 
+  // ---------- Olhos do Guardião + nomes + páginas ----------
+  const ignored = useMemo(() => new Set(guard.words), [guard.words.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const dismissed = useMemo(() => new Set(guard.issues), [guard.issues.join('|')]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const analyze = useCallback(() => {
+    const el = editor.current?.el
+    if (!el || !current || !chapters) return
+    setScanning(true)
+    const idx = buildIndex(el)
+    idxRef.current = idx
+    setParas(idx.paras.filter((p) => p.end > p.start).length)
+    const marks: Mark[] = []
+    // nomes das personagens (clique abre a ficha)
+    const names = new Set<string>()
+    for (const c of chars) {
+      for (const f of nameForms(c)) {
+        f.split(/\s+/).forEach((w) => names.add(strip(w)))
+        const re = new RegExp(`(?<![\\p{L}\\p{N}])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu')
+        for (const m of idx.text.matchAll(re)) marks.push({ kind: 'nome', start: m.index!, end: m.index! + m[0].length, char: c })
+      }
+    }
+    for (const p of places) p.name.split(/\s+/).forEach((w) => names.add(strip(w)))
+    const { marks: reps, counts } = findRepetitions(idx.text, names, ignored)
+    for (const r of reps) marks.push({ kind: 'rep', start: r.tok.start, end: r.tok.end, key: r.key, count: r.count })
+    const texts = chapters.map((ch) => {
+      if (ch.id === current.id) return { id: ch.id, title: ch.title, text: idx.text }
+      const c = plainCache.current.get(ch.id)
+      if (c && c.at === ch.updatedAt) return { id: ch.id, title: ch.title, text: c.text }
+      const text = plainFromHtml(ch.content)
+      plainCache.current.set(ch.id, { at: ch.updatedAt, text })
+      return { id: ch.id, title: ch.title, text }
+    })
+    const iss = findContradictions(texts, chars, places.map((p) => p.name)).filter((i) => !dismissed.has(i.id))
+    for (const i of iss) if (i.chapterId === current.id) marks.push({ kind: 'contra', start: i.start, end: i.end, issue: i })
+    marksRef.current = marks
+    setIssues(iss)
+    setRepeated(topRepeated(counts).filter((r) => !ignored.has(r.key)))
+    const R = (k: Mark['kind']) => marks.filter((m) => m.kind === k).map((m) => rangeOf(idx, m.start, m.end)).filter(Boolean) as Range[]
+    paint('cds-nome', R('nome'))
+    paint('cds-rep', prefs.revisaoAoVivo ? R('rep') : [])
+    paint('cds-contra', prefs.revisaoAoVivo ? R('contra') : [])
+    setScanning(false)
+    // "Ver no texto" vindo de outro capítulo
+    const j = jumpRef.current
+    if (j && j.chapterId === current.id) { jumpRef.current = null; window.setTimeout(() => showRange(j.start, j.end), 60) }
+  }, [current, chapters, chars, places, ignored, dismissed, prefs.revisaoAoVivo]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const computePages = useCallback(() => {
+    const el = editor.current?.el
+    if (!el || !book || !current) return
+    try { setStarts(pageStarts(book, current.title, el.innerHTML, L)) } catch { /* medição falhou: sem marcas */ }
+  }, [book, current, L])
+
+  // posição das linhas de página no editor (muda com zoom e texto)
+  useLayoutEffect(() => {
+    const el = editor.current?.el, body = bodyRef.current
+    if (!el || !body) return
+    const idx = buildIndex(el)
+    const toks = tokenize(idx.text)
+    const top = body.getBoundingClientRect().top
+    const out: { y: number; n: number }[] = []
+    starts.forEach((wi, i) => {
+      const t = toks[wi]
+      if (!t) return
+      const r = rangeOf(idx, t.start, t.end)
+      const rect = r?.getClientRects()[0]
+      if (rect) out.push({ y: rect.top - top, n: i + 2 })
+    })
+    setMarkers(out)
+  }, [starts, z, side, panel])
+
+  useEffect(() => {
+    const t = window.setTimeout(() => { analyze(); computePages() }, 80)
+    return () => window.clearTimeout(t)
+  }, [current?.id, analyze, computePages])
+  useEffect(() => () => { ['cds-nome', 'cds-rep', 'cds-contra', 'cds-alvo', 'cds-dim'].forEach((n) => paint(n, [])) }, [])
+
   const onChange = useCallback((get: () => string) => {
     if (!current) return
     pending.current = { id: current.id, get }
     setSaved((v) => (v === 'salvando' ? v : 'salvando'))
     window.clearTimeout(timer.current)
-    // contagem de palavras e gravação só quando a digitação dá uma pausa (não a cada tecla)
     timer.current = window.setTimeout(() => void flush(), 600)
-  }, [current, flush])
+    window.clearTimeout(scanTimer.current)
+    scanTimer.current = window.setTimeout(analyze, 900)
+    window.clearTimeout(pageTimer.current)
+    pageTimer.current = window.setTimeout(computePages, 1600)
+  }, [current, flush, analyze, computePages])
+
+  // página do cursor + destaque do parágrafo atual no modo foco
+  useEffect(() => {
+    const on = () => {
+      const el = editor.current?.el, body = bodyRef.current
+      const sel = window.getSelection()
+      if (!el || !body || !sel?.rangeCount || !el.contains(sel.anchorNode)) return
+      const r = sel.getRangeAt(0)
+      const rect = r.getClientRects()[0] ?? (sel.anchorNode as Element)?.parentElement?.getBoundingClientRect?.()
+      if (rect) {
+        const y = rect.top - body.getBoundingClientRect().top
+        setCaretPage(1 + markers.filter((m) => m.y <= y + 2).length)
+      }
+      if (focus) {
+        const idx = idxRef.current ?? buildIndex(el)
+        const off = offsetOf(idx, sel.anchorNode!, sel.anchorOffset)
+        const p = off === null ? null : idx.paras.find((x) => off >= x.start && off <= x.end)
+        if (p) paint('cds-dim', [rangeOf(idx, 0, p.start), rangeOf(idx, p.end, idx.text.length)].filter(Boolean) as Range[])
+      }
+    }
+    document.addEventListener('selectionchange', on)
+    return () => document.removeEventListener('selectionchange', on)
+  }, [markers, focus])
+  useEffect(() => { if (!focus) paint('cds-dim', []) }, [focus])
+
+  const showRange = (start: number, end: number) => {
+    const el = editor.current?.el
+    if (!el) return
+    const idx = idxRef.current ?? buildIndex(el)
+    const r = rangeOf(idx, start, end)
+    if (!r) return
+    ;(r.startContainer.parentElement ?? el).scrollIntoView({ block: 'center', behavior: 'smooth' })
+    paint('cds-alvo', [r])
+    window.setTimeout(() => paint('cds-alvo', []), 2600)
+  }
+
+  const saveGuard = (g: Partial<GuardPrefs>) => void setSetting(ownerId, guardKey, { ...guard, ...g })
+
+  const onPageClick = (e: React.MouseEvent) => {
+    const el = editor.current?.el
+    const idx = idxRef.current
+    if (!el || !idx || !el.contains(e.target as Node)) return
+    const sel = window.getSelection()
+    if (sel && !sel.isCollapsed) return
+    const c = caretFromPoint(e.clientX, e.clientY)
+    if (!c) return
+    const off = offsetOf(idx, c.node, c.offset)
+    if (off === null) return
+    const hit = (k: Mark['kind']) => marksRef.current.find((m) => m.kind === k && off >= m.start && off <= m.end)
+    const m = (prefs.revisaoAoVivo ? hit('contra') ?? hit('rep') : undefined) ?? hit('nome')
+    if (!m) return
+    const r = rangeOf(idx, m.start, m.end)
+    if (!r) return
+    const rect = r.getBoundingClientRect()
+    if (m.kind === 'contra') setPop({ kind: 'contra', issue: m.issue!, rect })
+    else if (m.kind === 'nome') setPop({ kind: 'nome', char: m.char!, rect })
+    else {
+      const word = idx.text.slice(m.start, m.end)
+      setPop({
+        kind: 'rep', word, count: m.count ?? 0, key: m.key!, rect,
+        replace: (w) => {
+          const rr = rangeOf(buildIndex(el), m.start, m.end)
+          if (!rr || rr.toString() !== word) { toast('O texto mudou; clique na palavra de novo.'); analyze(); return }
+          rr.deleteContents()
+          rr.insertNode(document.createTextNode(w))
+          el.normalize()
+          editor.current?.commit()
+          analyze()
+        },
+      })
+    }
+  }
+
+  const openChar = (id: string) => {
+    try { sessionStorage.setItem('cds:abrir-ficha', id) } catch { /* */ }
+    location.hash = 'universo'
+  }
+
+  const seeIssue = (i: Issue) => {
+    if (i.chapterId === current?.id) return showRange(i.start, i.end)
+    jumpRef.current = i
+    void switchTo(i.chapterId)
+  }
+
+  const showWord = (key: string) => {
+    const el = editor.current?.el
+    if (!el) return
+    const idx = idxRef.current ?? buildIndex(el)
+    const rs = tokenize(idx.text).filter((t) => lemmaKey(t.w) === key).map((t) => rangeOf(idx, t.start, t.end)).filter(Boolean) as Range[]
+    if (!rs.length) return
+    ;(rs[0].startContainer.parentElement ?? el).scrollIntoView({ block: 'center', behavior: 'smooth' })
+    paint('cds-alvo', rs)
+    window.setTimeout(() => paint('cds-alvo', []), 3500)
+  }
 
   const switchTo = async (id: string) => {
     if (window.innerWidth <= 900) setSide(false)
     window.clearTimeout(timer.current)
     await flush()
     setLiveWords(null)
+    setStarts([])
     setActiveChapterId(id)
   }
 
@@ -99,6 +328,7 @@ export default function Manuscrito() {
 
   const removeChapter = async (c: Chapter) => {
     if (!chapters || chapters.length <= 1) return toast('O livro precisa de pelo menos um capítulo.')
+    if (prefs.confirmarExcluir && !window.confirm(`Mandar “${c.title}” para a lixeira?`)) return
     await repos.chapters.remove(c.id)
     await addWordsToday(ownerId, c.bookId, -c.wordCount)
     toast(`“${c.title}” foi para a lixeira.`)
@@ -134,24 +364,39 @@ export default function Manuscrito() {
     }
   }
 
+  const setZ = (v: number) => { const n = Math.round(Math.max(0.6, Math.min(2.2, v)) * 100) / 100; setZoom(n); ls.set('cds:ms-zoom', String(n)) }
+  const togglePanel = () => setPanel((p) => { ls.set('cds:ms-panel', p ? '0' : '1'); return !p })
+
   if (!book || !chapters) return null
   const bookWords = chapters.reduce((s, c) => s + (c.id === current?.id && liveWords !== null ? liveWords : c.wordCount), 0)
   const chWords = liveWords ?? current?.wordCount ?? 0
   const goalPct = Math.min(100, Math.round((todayWords / Math.max(1, book.dailyGoal)) * 100))
+  const totalPages = starts.length + 1
+  const hereIssues = issues.filter((i) => i.chapterId === current?.id).length
+
+  const pageStyle = {
+    width: `${trim.w * MM * z}px`,
+    padding: `${L.marginTop * MM * z}px ${L.marginOuter * MM * z}px ${L.marginBottom * MM * z}px ${L.marginInner * MM * z}px`,
+    ['--indent' as string]: `${L.indent * MM * z}px`,
+    ['--pspace' as string]: `${L.paragraphSpacing}em`,
+  } as CSSProperties
+  const bodyStyle: CSSProperties = { fontFamily: `'${L.font}', 'EB Garamond', Georgia, serif`, fontSize: `${L.fontSize * z}pt`, lineHeight: L.leading }
 
   return (
-    <div className={`ms ${focus || !side ? 'is-focus' : ''}`}>
+    <div className={`ms ${side ? 'has-side' : ''} ${panel ? 'has-panel' : ''} ${focus ? 'in-focus' : ''}`}>
+      {focus && <div className={`foco-veil blur-${prefs.focoBlur}`} onClick={() => setFocus(false)} title="Clique fora para sair do foco" />}
       <AnimatePresence initial={false}>
-        {!focus && side && (
+        {side && (
           <motion.aside className="ms-side glass" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-            <div className="spread" style={{ marginBottom: 8 }}>
-              <b className="display" style={{ fontSize: 15 }}>Capítulos</b>
+            <div className="spread" style={{ marginBottom: 2 }}>
+              <b className="display" style={{ fontSize: 17 }}>Capítulos</b>
               <div className="row" style={{ gap: 4 }}>
                 <Pill size="small" variant="ghost" className="icon" title="Importar .docx" aria-label="Importar .docx" onClick={() => fileInput.current?.click()}><IconUpload width={16} /></Pill>
                 <Pill size="small" variant="ghost" className="icon" title="Novo capítulo" aria-label="Novo capítulo" onClick={addChapter}><IconPlus width={16} /></Pill>
               </div>
               <input ref={fileInput} type="file" accept=".docx" hidden onChange={(e) => { void onImport(e.target.files?.[0]); e.target.value = '' }} />
             </div>
+            <small className="faint" style={{ display: 'block', marginBottom: 8 }}>{book.title}</small>
             <ol className="ch-list">
               {chapters.map((c, i) => (
                 <li key={c.id} className={c.id === current?.id ? 'on' : ''}>
@@ -159,6 +404,7 @@ export default function Manuscrito() {
                     <span className="ch-n">{i + 1}</span>
                     <span className="ch-t">{c.title || 'Sem título'}</span>
                     <small className="faint">{(c.id === current?.id && liveWords !== null ? liveWords : c.wordCount).toLocaleString('pt-BR')}</small>
+                    {issues.some((x) => x.chapterId === c.id) && <i className="ch-dot" title="O Guardião viu algo aqui" />}
                   </button>
                   {c.id === current?.id && (
                     <span className="ch-tools">
@@ -171,44 +417,54 @@ export default function Manuscrito() {
               ))}
             </ol>
             <div className="goal">
-              <div className="spread"><small className="muted">Meta de hoje</small><small><b>{Math.max(0, todayWords).toLocaleString('pt-BR')}</b> / {book.dailyGoal}</small></div>
+              <small className="faint">{chapters.length} cap. · {bookWords.toLocaleString('pt-BR')} palavras</small>
+              <div className="spread" style={{ marginTop: 8 }}><small className="muted">Meta de hoje</small><small><b>{Math.max(0, todayWords).toLocaleString('pt-BR')}</b> / {book.dailyGoal}</small></div>
               <div className="bar"><i style={{ width: `${Math.max(0, goalPct)}%` }} /></div>
             </div>
           </motion.aside>
         )}
       </AnimatePresence>
 
-      <section className="ms-stage">
+      <section className="ms-stage" ref={stageRef}>
         <div className="ms-toolbar glass">
           <Pill size="small" variant="ghost" onClick={() => setSide((v) => !v)} aria-pressed={side}>Capítulos</Pill>
-          <Pill size="small" variant="ghost" onClick={() => setFocus((f) => !f)} title="Modo foco (Esc sai)"><IconFocus width={16} /> {focus ? 'Sair do foco' : 'Foco'}</Pill>
+          <Pill size="small" variant="ghost" onClick={() => setFocus((f) => !f)} title="Modo foco (Esc sai)" aria-pressed={focus}><IconFocus width={16} /> {focus ? 'Sair do foco' : 'Foco'}</Pill>
           <span className="row" style={{ gap: 2 }}>
-            <Pill size="small" variant="ghost" className="icon" onClick={() => setFontSize((s) => Math.max(16, s - 1))} aria-label="Diminuir letra">A−</Pill>
-            <Pill size="small" variant="ghost" className="icon" onClick={() => setFontSize((s) => Math.min(30, s + 1))} aria-label="Aumentar letra">A+</Pill>
+            <Pill size="small" variant="ghost" className="icon" onClick={() => setZ(z - 0.1)} aria-label="Diminuir zoom">A−</Pill>
+            <button className="zoom-n" onClick={() => { setZoom(0); ls.set('cds:ms-zoom', '0') }} title="Ajustar à tela">{Math.round(z * 100)}%</button>
+            <Pill size="small" variant="ghost" className="icon" onClick={() => setZ(z + 0.1)} aria-label="Aumentar zoom">A+</Pill>
           </span>
           <Pill size="small" variant="ghost" onClick={() => setAssist({ open: true, mode: 'revisao', range })}><IconSpark width={16} /> Assistente</Pill>
+          <Pill size="small" variant="ghost" onClick={togglePanel} aria-pressed={panel}>Painel{issues.length ? <i className="badge">{issues.length}</i> : null}</Pill>
           <span className="faint ms-saved" aria-live="polite">{saved === 'salvo' ? 'Salvo' : 'Salvando…'}</span>
         </div>
 
         {current && (
-          <motion.article key={current.id} className="page" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5 }}>
-            <input
-              className="ch-title"
-              defaultValue={current.title}
-              aria-label="Título do capítulo"
-              onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== current.title) void repos.chapters.update(current.id, { title: v }) }}
-              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); editor.current?.el?.focus() } }}
-            />
-            <div className="ornament" aria-hidden="true">❦</div>
-            <Editor
-              key={current.id}
-              ref={editor}
-              initialHtml={current.content}
-              onChange={onChange}
-              fontSize={fontSize}
-              placeholder="Era uma vez… (dica: “- ” vira travessão e “***” vira quebra de cena)"
-              onSelectionChange={setRange}
-            />
+          <motion.article key={current.id} className="page print-page" style={pageStyle} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }} onClick={onPageClick}>
+            <div className={`page-body ${L.dropCap ? 'dropcap' : ''}`} style={bodyStyle} ref={bodyRef}>
+              <div className="ms-open">
+                {L.chapterOrnament && <small>{chapterIndex + 1}</small>}
+                <input
+                  className="ch-title"
+                  defaultValue={current.title}
+                  aria-label="Título do capítulo"
+                  onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== current.title) void repos.chapters.update(current.id, { title: v }) }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); editor.current?.el?.focus() } }}
+                />
+                {L.chapterOrnament && <i>❦</i>}
+              </div>
+              <Editor
+                key={current.id}
+                ref={editor}
+                initialHtml={current.content}
+                onChange={onChange}
+                placeholder="Era uma vez… (dica: “- ” vira travessão e “***” vira quebra de cena)"
+                onSelectionChange={setRange}
+              />
+              {markers.map((m) => (
+                <div key={m.n} className="pg-break" style={{ top: m.y }} aria-hidden="true"><span>página {m.n}</span></div>
+              ))}
+            </div>
           </motion.article>
         )}
 
@@ -221,12 +477,32 @@ export default function Manuscrito() {
           )}
         </AnimatePresence></Portal>
 
-        <footer className="ms-status faint">
-          <span>{chWords.toLocaleString('pt-BR')} palavras no capítulo</span>
-          <span>{bookWords.toLocaleString('pt-BR')} no livro</span>
-          <span>≈ {Math.max(1, Math.ceil(bookWords / WORDS_PER_PAGE))} páginas</span>
+        <footer className="ms-status glass">
+          <span><b>{chWords.toLocaleString('pt-BR')}</b> palavras</span>
+          <span><b>{paras}</b> parágrafos</span>
+          <span>pág. <b>{Math.min(caretPage, totalPages)}</b> / {totalPages}</span>
+          <span><b>{Math.max(1, Math.round(chWords / 200))}</b> min de leitura</span>
+          <span className="ms-goal" title="Meta de hoje"><b>{Math.max(0, todayWords)}</b> / {book.dailyGoal}<span className="bar"><i style={{ width: `${Math.max(0, goalPct)}%` }} /></span></span>
+          <button className="ms-guard" onClick={() => { setPanel(true); setPanelTab('guardiao') }} title="Olhos do Guardião">👁 {hereIssues ? `${hereIssues} aqui` : 'tudo certo'}</button>
+          <span className="faint">{trim.label.split(' (')[0]} · {L.font} {L.fontSize}pt</span>
         </footer>
       </section>
+
+      <AnimatePresence initial={false}>
+        {panel && current && (
+          <motion.div className="ms-panel-wrap" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>
+            <SidePanel tab={panelTab} setTab={setPanelTab} chapter={current} chapters={chapters} issues={issues} repeated={repeated} scanning={scanning}
+              onSee={seeIssue} onDismiss={(id) => saveGuard({ issues: [...guard.issues, id] })} onShowWord={showWord} onClose={togglePanel} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {pop && (
+        <WordPop pop={pop} onClose={() => setPop(null)}
+          onIgnoreWord={(k) => saveGuard({ words: [...guard.words, k] })}
+          onDismissIssue={(id) => saveGuard({ issues: [...guard.issues, id] })}
+          onOpenChar={openChar} />
+      )}
 
       <Assistant
         open={assist.open}
@@ -241,3 +517,4 @@ export default function Manuscrito() {
     </div>
   )
 }
+

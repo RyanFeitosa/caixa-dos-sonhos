@@ -32,7 +32,7 @@ export function pageCss(s: LayoutSettings, scope = '.bp') {
 ${scope}{position:relative;box-sizing:border-box;background:#fbf7ee;color:#1d140c;overflow:hidden;font-family:'${s.font}','EB Garamond',Georgia,serif;font-size:${s.fontSize}pt;line-height:${s.leading}}
 ${scope} .bp-body{position:absolute;overflow:hidden}
 ${scope} .bp-body p{margin:0 0 ${s.paragraphSpacing}em;text-indent:${s.indent}mm;text-align:justify;hyphens:auto;-webkit-hyphens:auto;orphans:1;widows:1}
-${scope} .bp-body p:first-child,${scope} .bp-body p.quebra+p,${scope} .bp-body p.cont{text-indent:0}
+${scope} .bp-body p:first-child,${scope} .bp-body p.quebra+p,${scope} .bp-body p.cont,${scope} .bp-body p.drop,${scope} .bp-open+p{text-indent:0}
 ${scope} .bp-body p.quebra{text-align:center;text-indent:0;margin:.6em 0;letter-spacing:.5em;color:#7a5a2a}
 ${scope} .bp-body p.quebra::before{content:'❦';letter-spacing:0}
 ${scope} .bp-body p.quebra>*,${scope} .bp-body p.quebra{font-size:0}

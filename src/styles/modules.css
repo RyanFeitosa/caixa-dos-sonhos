@@ -15,9 +15,12 @@ body.foco .ws-top:hover { opacity: 1; pointer-events: auto; }
 .ws-top, .sidenav, .mini-player-wrap { transition: opacity 0.6s, width 0.3s; }
 body.foco .ws { padding-left: 0; }
 
-.ms { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; align-items: start; }
-.ms.is-focus { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 900px) { .ms { grid-template-columns: minmax(0, 1fr); } }
+.ms { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.ms.has-side { grid-template-columns: 250px minmax(0, 1fr); }
+.ms.has-panel { grid-template-columns: minmax(0, 1fr) 300px; }
+.ms.has-side.has-panel { grid-template-columns: 220px minmax(0, 1fr) 290px; }
+.ms-stage { min-width: 0; }
+@media (max-width: 900px) { .ms, .ms.has-side, .ms.has-panel, .ms.has-side.has-panel { grid-template-columns: minmax(0, 1fr); } }
 .ms-side { position: sticky; top: 76px; padding: 14px; border-radius: 20px; max-height: calc(100svh - 200px); overflow-y: auto; }
 @media (max-width: 900px) { .ms-side { position: static; max-height: none; } }
 .ch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
@@ -342,3 +345,94 @@ kbd { font: 12px 'Inter Variable', Inter, sans-serif; padding: 2px 7px; border-r
   .feat-3d { min-height: 300px; }
   .feat-info { padding: 0 10px 10px; }
 }
+
+/* ---------- Manuscrito fiel à impressão ---------- */
+.print-page { min-height: 0; border-radius: 4px; max-width: none; box-sizing: border-box; }
+.page-body { position: relative; min-height: 60svh; }
+.ms-open { text-align: center; padding-top: 22%; margin-bottom: 2.2em; }
+.ms-open small { display: block; font-family: Cinzel, serif; letter-spacing: .2em; font-size: .72em; color: var(--gold); margin-bottom: .6em; }
+.ms-open i { display: block; color: var(--gold); margin-top: .5em; font-style: normal; }
+.print-page .ch-title { font-family: Cinzel, serif; font-weight: 500; font-size: 1.65em; line-height: 1.2; padding: 0; letter-spacing: 0; }
+.print-page .manuscript { font: inherit; line-height: inherit; min-height: 40svh; }
+.print-page .manuscript p { text-indent: var(--indent); margin: 0 0 var(--pspace); text-align: justify; }
+.print-page .manuscript p:first-child, .print-page .manuscript p.quebra + p { text-indent: 0; }
+.print-page .manuscript p.fala { text-indent: var(--indent); }
+.print-page .manuscript p.quebra { margin: 0; }
+.print-page .manuscript p:first-child::first-letter { font: inherit; float: none; padding: 0; color: inherit; line-height: inherit; }
+.print-page .dropcap .manuscript p:first-child::first-letter { float: left; font-family: Cinzel, serif; font-size: 3.3em; line-height: .85; padding: .06em .08em 0 0; color: var(--crimson); }
+.pg-break { position: absolute; left: -18px; right: -18px; height: 0; border-top: 1px dashed color-mix(in srgb, var(--gold) 55%, transparent); pointer-events: none; }
+.pg-break span { position: absolute; right: 0; top: -9px; transform: translateX(calc(100% + 8px)); font: 600 10px 'Inter Variable', Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-faint); white-space: nowrap; }
+@media (max-width: 1280px) { .pg-break span { transform: translate(0, -14px); } }
+.zoom-n { border: 0; background: transparent; color: var(--ink-soft); font-size: 12.5px; min-width: 44px; cursor: pointer; }
+.badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 6px; border-radius: 999px; background: var(--crimson); color: #fff; font: 600 11px 'Inter Variable', Inter, sans-serif; font-style: normal; }
+.ch-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--crimson); }
+.ch-btn { grid-template-columns: 22px minmax(0, 1fr) auto auto; }
+.ms-status { position: sticky; bottom: 12px; z-index: 5; padding: 8px 18px; border-radius: 22px; gap: 6px 16px; align-items: center; max-width: 100%; }
+.ms-status > span { white-space: nowrap; }
+.ms-status b { color: var(--ink); font-weight: 600; }
+.ms-goal { display: inline-flex; align-items: center; gap: 8px; }
+.ms-goal .bar { width: 70px; margin: 0; }
+.ms-guard { border: 1px solid var(--line); background: transparent; color: var(--ink-soft); border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12.5px; }
+
+/* destaques no texto (CSS Custom Highlight API: não mexe no HTML salvo) */
+::highlight(cds-nome) { text-decoration: underline dotted; text-decoration-color: var(--gold); text-decoration-thickness: 1.5px; }
+::highlight(cds-rep) { background-color: rgba(214, 176, 98, 0.22); text-decoration: underline wavy rgba(214, 176, 98, 0.8); }
+::highlight(cds-contra) { background-color: rgba(196, 52, 62, 0.28); text-decoration: underline wavy #c4343e; }
+::highlight(cds-alvo) { background-color: rgba(120, 190, 255, 0.45); }
+::highlight(cds-dim) { color: color-mix(in srgb, var(--paper-ink) 32%, transparent); }
+
+/* modo foco: tudo ao redor borrado */
+.foco-veil { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--bg) 35%, transparent); cursor: zoom-out; }
+.foco-veil.blur-forte { background: color-mix(in srgb, var(--bg) 45%, transparent); }
+/* O borrão vai direto nos elementos ao redor (backdrop-filter falha dentro de contêineres animados). */
+body.foco .sidenav, body.foco .ws-top, body.foco .ms-side, body.foco .ms-panel, body.foco .sky { transition: filter .35s ease; }
+body[data-foco-blur='leve'] .sidenav, body[data-foco-blur='leve'] .ws-top, body[data-foco-blur='leve'] .ms-side, body[data-foco-blur='leve'] .ms-panel, body[data-foco-blur='leve'] .sky { filter: blur(4px); }
+body[data-foco-blur='forte'] .sidenav, body[data-foco-blur='forte'] .ws-top, body[data-foco-blur='forte'] .ms-side, body[data-foco-blur='forte'] .ms-panel, body[data-foco-blur='forte'] .sky { filter: blur(10px); }
+/* Em aparelhos fracos o borrão continua (é estático), só sem transição. */
+:root.leve body.foco .sidenav, :root.leve body.foco .ws-top, :root.leve body.foco .ms-side, :root.leve body.foco .ms-panel, :root.leve body.foco .sky { transition: none; }
+:root.leve .foco-veil { background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.ms.in-focus .print-page { position: relative; z-index: 51; box-shadow: 0 30px 120px rgba(0, 0, 0, 0.45), 0 0 0 1px color-mix(in srgb, var(--gold) 25%, transparent); }
+.ms.in-focus .ms-toolbar, .ms.in-focus .ms-status { z-index: 52; opacity: .5; transition: opacity .3s; }
+.ms.in-focus .ms-toolbar:hover, .ms.in-focus .ms-status:hover { opacity: 1; }
+body.foco .ws-top, body.foco .sidenav { opacity: 1; }
+
+/* painel lateral */
+.ms-panel-wrap { position: sticky; top: 76px; }
+.ms-panel { padding: 16px; max-height: calc(100svh - 110px); overflow-y: auto; }
+.sp-text { width: 100%; resize: vertical; font-family: 'Cormorant Garamond', serif; font-size: 17px; margin-bottom: 6px; }
+.issues { gap: 10px; margin-top: 8px; }
+.issue { display: grid; gap: 6px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--bg) 35%, transparent); border: 1px solid var(--line); }
+.issue blockquote { margin: 0; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--paper) 70%, transparent); color: var(--paper-ink); font-size: 15px; font-style: italic; line-height: 1.35; }
+.issue mark { background: rgba(196, 52, 62, 0.3); color: inherit; border-radius: 3px; padding: 0 2px; }
+
+/* cartão de palavra */
+.wp-scrim { position: fixed; inset: 0; z-index: 70; }
+.wordpop { position: fixed; z-index: 71; width: min(380px, calc(100vw - 24px)); max-height: min(70vh, 520px); overflow-y: auto; padding: 16px 18px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--crimson) 45%, var(--glass-edge)); }
+.wp-x { position: absolute; top: 10px; right: 10px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; display: grid; place-items: center; }
+.wp-head { display: flex; align-items: baseline; gap: 10px; padding-right: 26px; }
+.wp-head b { font-size: 24px; }
+.wp-head small { font: 600 10.5px 'Inter Variable', Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-faint); }
+.wp-note { margin: 10px 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--crimson) 14%, transparent); font-size: 14px; }
+.wp-small { font-size: 13px; }
+.wp-group { margin-top: 10px; }
+.wp-group small { font: 600 10.5px 'Inter Variable', Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--gold); }
+.wp-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.wp-chips button { border: 1px solid var(--line); background: color-mix(in srgb, var(--paper) 40%, transparent); color: var(--ink); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-family: 'Cormorant Garamond', serif; font-size: 16px; }
+.wp-chips button:hover { border-color: var(--crimson); background: color-mix(in srgb, var(--crimson) 18%, transparent); }
+.wp-group:nth-of-type(4) .wp-chips button { font-style: italic; }
+.wp-foot { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.wp-actions { display: flex; gap: 8px; margin-top: 12px; }
+.wp-btn { border: 0; border-radius: 999px; padding: 6px 14px; background: var(--gold); color: #1d140c; font-weight: 600; font-size: 13px; cursor: pointer; }
+.wp-btn.ghost { background: transparent; color: var(--ink-soft); border: 1px solid var(--line); font-weight: 500; }
+.wp-char { display: flex; gap: 12px; align-items: center; padding-right: 26px; }
+.wp-portrait { width: 64px; height: 64px; border-radius: 14px; overflow: hidden; display: grid; place-items: center; flex: none; font: 600 26px Cinzel, serif; color: #fff; }
+.wp-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.wp-attrs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 8px 0; }
+.wp-attrs div { padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--bg) 30%, transparent); }
+.wp-attrs dt { font-size: 10.5px; color: var(--ink-faint); text-transform: uppercase; letter-spacing: .08em; }
+.wp-attrs dd { margin: 0; font-size: 14px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
+
+.ms-panel .seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; }
+.ms-panel .seg button { padding: 7px 6px; }

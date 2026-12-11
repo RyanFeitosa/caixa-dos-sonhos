@@ -12,7 +12,7 @@ interface Props {
   initialHtml: string
   /** Avisa que houve alteração; o HTML só é serializado quando quem salva pedir (barato por tecla). */
   onChange: (getHtml: () => string) => void
-  fontSize: number
+  fontSize?: number
   placeholder?: string
   onSelectionChange?: (range: Range | null) => void
 }
@@ -145,6 +145,15 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ initialH
             tn.textContent = text.slice(0, off - 1) + '—\u00a0' + text.slice(off)
             placeCaret(tn, off + 1)
             emit()
+            return
+          }
+          // " - " dentro de uma fala ("— Vem — disse ela") → " — "
+          const before = pre.toString()
+          if (/^\s*—/.test(before) && /\s[-–]$/.test(before) && (text[off - 1] === '-' || text[off - 1] === '–')) {
+            e.preventDefault()
+            tn.textContent = text.slice(0, off - 1) + '—\u00a0' + text.slice(off)
+            placeCaret(tn, off + 1)
+            emit()
           }
         }
       }
@@ -187,7 +196,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ initialH
       aria-multiline="true"
       aria-label="Texto do capítulo"
       data-placeholder={placeholder}
-      style={{ fontSize }}
+      style={fontSize ? { fontSize } : undefined}
       onInput={() => emit()}
       onFocus={onFocus}
       onPaste={onPaste}
