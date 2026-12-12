@@ -1,6 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent, type SVGProps } from 'react'
 import {
-  IconBoard, IconGear, IconLayout, IconLibrary, IconMusic, IconProgress, IconQuill, IconScroll, IconTower, IconUniverse, IconVault,
+  IconBoard, IconGear, IconMap, IconLayout, IconLibrary, IconMusic, IconProgress, IconQuill, IconScroll, IconTower, IconUniverse, IconVault,
 } from '../components/icons'
 
 /**
@@ -26,6 +26,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'progresso', n: 4, label: 'Progresso', title: 'Progresso', sub: 'Metas, histórico e arcos narrativos.', Icon: IconProgress, component: lazy(() => import('../modules/progresso/Progresso')) },
   { id: 'manuscrito', n: 5, label: 'Manuscrito', title: 'Manuscrito', sub: 'Só você e a página.', Icon: IconQuill, component: lazy(() => import('../modules/manuscrito/Manuscrito')) },
   { id: 'roteiro', n: 6, label: 'Roteiro', title: 'Roteiro', sub: 'Cenas e capítulos no quadro de cortiça.', Icon: IconBoard, component: lazy(() => import('../modules/roteiro/Roteiro')) },
+  { id: 'mapas', n: 12, label: 'Mapas', title: 'Cartografia', sub: 'Pinte o mundo com pincéis a pena.', Icon: IconMap, component: lazy(() => import('../modules/mapas/Mapas')) },
   { id: 'musica', n: 7, label: 'Música', title: 'Atmosfera', sub: 'A trilha sonora de cada cena.', Icon: IconMusic, component: lazy(() => import('../modules/musica/Musica')) },
   { id: 'reservado-8', n: 8, label: 'Línguas', title: 'Torre das Línguas', sub: 'Espaço reservado para um novo módulo.', Icon: IconTower, reserved: true },
   { id: 'reservado-9', n: 9, label: 'Sábios', title: 'Biblioteca dos Sábios', sub: 'Espaço reservado para um novo módulo.', Icon: IconScroll, reserved: true },
