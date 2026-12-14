@@ -27,7 +27,7 @@ const DEFAULT_TEXT: Record<LabelStyle, string> = { reino: 'Novo reino', regiao: 
 
 function newDraw(): MapDraw { return { ...emptyOver(), cells: encodeCells(new Uint8Array(GW * GH)) } }
 
-export default function Mapas() {
+export default function Mapas({ embedded = false }: { embedded?: boolean }) {
   const { book, ownerId } = useWorkspace()
   const toast = useToast()
   const maps = useLiveQuery(async () => (book ? (await repos.maps.listByBook(book.id)).filter((m) => (m as WorldMap & { draw?: MapDraw }).draw) : []), [book?.id])
@@ -46,12 +46,15 @@ export default function Mapas() {
 
   return (
     <div className="mapas">
-      <ModuleHead title="Cartografia" sub="Pinte o mundo com pincéis: comece no mar, desenhe a terra e depois as montanhas, florestas e lagos.">
-        <div className="row">
-          {maps.map((m) => <button key={m.id} className={`chip ${m.id === current?.id ? 'on' : ''}`} onClick={() => setSelId(m.id)}>{m.name}</button>)}
-          <Pill size="small" onClick={() => create(false)}><IconPlus width={16} /> Novo mapa</Pill>
-        </div>
-      </ModuleHead>
+      {(() => {
+        const row = (
+          <div className="row">
+            {maps.map((m) => <button key={m.id} className={`chip ${m.id === current?.id ? 'on' : ''}`} onClick={() => setSelId(m.id)}>{m.name}</button>)}
+            <Pill size="small" onClick={() => create(false)}><IconPlus width={16} /> Novo mapa</Pill>
+          </div>
+        )
+        return embedded ? row : <ModuleHead title="Cartografia" sub="Pinte o mundo com pincéis: comece no mar, desenhe a terra e depois as montanhas, florestas e lagos.">{row}</ModuleHead>
+      })()}
       {!current?.draw ? (
         <Empty title="Nenhum mapa desenhado ainda" action={<div className="row"><Pill variant="primary" onClick={() => create(false)}><IconBrush width={16} /> Começar no mar</Pill><Pill onClick={() => create(true)}><IconMap width={16} /> Gerar um continente</Pill></div>}>
           O mapa começa todo em água. Escolha o pincel de Terra para desenhar continentes e ilhas, depois Montanhas, Florestas, Gelo, Vulcões… e Água de novo para abrir lagos.

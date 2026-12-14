@@ -40,7 +40,7 @@ const TOOLS: { t: string; to: string; icon: ReactNode; soon?: boolean }[] = [
   { t: 'Relações', to: 'roteiro', icon: <IconLink width={17} /> },
   { t: 'Diagramação', to: 'diagramacao', icon: <IconLayout width={17} /> },
   { t: 'Capa aberta', to: 'diagramacao', icon: <IconImage width={17} />, soon: true },
-  { t: 'Mapas', to: 'mapas', icon: <IconPin width={17} />, soon: true },
+  { t: 'Mapas', to: 'mapas', icon: <IconPin width={17} /> },
   { t: 'Línguas', to: 'universo', icon: <IconTower width={17} />, soon: true },
   { t: 'Sala de música', to: 'cofre', icon: <IconMusic width={17} /> },
   { t: 'Cofre com senha', to: 'cofre', icon: <IconVault width={17} /> },
@@ -216,9 +216,9 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
         <p>Os furos aparecem antes do capítulo trinta, não depois.</p>
       </Feature>
 
-      <Feature id="mapas" flip soon kicker="Cartografia" title="Desenhe o mundo *onde tudo acontece*." demo={<MapDemo />}>
-        <p>Pincéis de mar, terra, montanha, floresta, gelo e vulcão, no traço clássico de pena sobre pergaminho. Cada cidade marcada se liga à sua página no Universo.</p>
-        <p>E quando o mapa estiver pronto, gire e veja o seu mundo em 3D.</p>
+      <Feature id="mapas" flip kicker="Universo · Cartografia" title="Desenhe o mundo *onde tudo acontece*." demo={<MapDemo />}>
+        <p>O mapa começa no mar. Com o pincel de terra você desenha o continente; depois vêm montanhas, florestas, gelo, vulcões e água para abrir lagos, tudo no traço clássico de pena sobre pergaminho.</p>
+        <p>Cada cidade marcada se liga à sua página no Universo. E quando o mapa estiver pronto, gire e veja o seu mundo em 3D.</p>
       </Feature>
 
       <Feature id="diagramacao" kicker="Diagramação" title="Escreveu? *O livro sai pronto.*" demo={<CoverDemo />}>
