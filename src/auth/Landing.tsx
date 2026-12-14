@@ -56,7 +56,7 @@ const NAV = [
   { id: 'diagramacao', l: 'Diagramação' },
 ]
 
-const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+const go = (id: string) => document.getElementById(`lp-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
 /** Texto com *palavras* douradas que aparecem uma a uma. */
 function Reveal({ text, className = '' }: { text: string; className?: string }) {
@@ -77,7 +77,7 @@ function Feature({ id, kicker, title, children, demo, flip = false, soon = false
   id: string; kicker: string; title: string; children: ReactNode; demo: ReactNode; flip?: boolean; soon?: boolean
 }) {
   return (
-    <section className={`lp-feat ${flip ? 'flip' : ''}`} id={id}>
+    <section className={`lp-feat ${flip ? 'flip' : ''}`} id={`lp-${id}`}>
       <div className="lp-feat-text" data-rv>
         <p className="lp-kick">{kicker}{soon && <span className="lp-soon">em breve</span>}</p>
         <h2 className="lp-h2" dangerouslySetInnerHTML={{ __html: title.replace(/\*([^*]+)\*/g, '<em>$1</em>') }} />
@@ -116,13 +116,13 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
           <Logo size={28} /><Logo variant="texto" size={20} className="brand-text" />
         </button>
         <nav className="lp-nav">
-          {NAV.map((n) => <a key={n.id} href={`#${n.id}`} onClick={(e) => { e.preventDefault(); go(n.id) }}>{n.l}</a>)}
+          {NAV.map((n) => <a key={n.id} href={`#lp-${n.id}`} onClick={(e) => { e.preventDefault(); go(n.id) }}>{n.l}</a>)}
         </nav>
         <button type="button" className="lp-btn small" onClick={onEnter}>Entrar</button>
       </header>
 
       {/* ---------- Abertura ---------- */}
-      <section className="lp-hero" id="topo">
+      <section className="lp-hero" id="lp-topo">
         <div className="lp-emblem"><Logo size={128} /></div>
         <p className="lp-kicker">Ateliê de escrita e criação de mundos</p>
         <p className="lp-kicker small">No computador e no celular · funciona sem internet</p>
@@ -142,7 +142,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
       </section>
 
       {/* ---------- Cores ---------- */}
-      <section className="lp-sec center" id="cores">
+      <section className="lp-sec center" id="lp-cores">
         <p className="lp-kick" data-rv>Antes de entrar</p>
         <h2 className="lp-h2" data-rv>Escolha a cor <em>da sua história</em></h2>
         <p className="lp-p narrow" data-rv>A Caixa se veste com o clima do que você escreve. Toque num livro: esta página muda inteira, e o app também.</p>
@@ -178,7 +178,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
       </section>
 
       {/* ---------- Ferramentas ---------- */}
-      <section className="lp-sec" id="ferramentas">
+      <section className="lp-sec" id="lp-ferramentas">
         <p className="lp-kick" data-rv>Ferramentas da Caixa</p>
         <h2 className="lp-h2 wide" data-rv>A Caixa guarda <em>{TOOLS.length} ferramentas</em>. Tudo o que um livro precisa, num lugar só:</h2>
         <div className="lp-tools" data-rv>
@@ -227,7 +227,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
       </Feature>
 
       {/* ---------- Cofre ---------- */}
-      <section className="lp-sec" id="cofre">
+      <section className="lp-sec" id="lp-cofre">
         <p className="lp-kick center" data-rv>O cofre</p>
         <h2 className="lp-h2 center" data-rv>Seu mundo é <em>só seu</em>.</h2>
         <div className="lp-vault">

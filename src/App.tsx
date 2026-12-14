@@ -18,11 +18,14 @@ export default function App() {
   const { prefs } = usePrefs()
   const inWorkspace = !!profile
 
+  // Ao entrar ou sair do espaço de trabalho, a página volta ao topo.
+  useEffect(() => { window.scrollTo(0, 0) }, [inWorkspace])
+
   useEffect(() => {
     if (inWorkspace && (hash === '' || hash === 'entrar')) go(prefs.inicio)
   }, [inWorkspace, hash, go, prefs.inicio])
 
-  const showAuth = !inWorkspace && hash !== '' && hash !== 'recursos' && hash !== 'sobre'
+  const showAuth = !inWorkspace && hash !== '' && !hash.startsWith('lp-')
 
   return (
     <>
