@@ -3,61 +3,20 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useWorkspace } from '../../auth/session'
 import { repos } from '../../lib/repository'
 import type { Book, Cover, CoverImage, CoverSlot } from '../../lib/db'
-import { Field, Pill, downloadBlob, useToast } from '../../components/ui'
+import { Field, Pill, Tabs, downloadBlob, useToast } from '../../components/ui'
 import { IconDownload, IconImage, IconTrash } from '../../components/icons'
 import { MM } from './paginate'
 import { printDocument } from './exporters'
+import { Livro3D } from './Livro3D'
+import { ArteCapa, COVER2_CSS, DEFAULT_COVER, PAPERS, SAFE, dpiOf, fmt, geometry, slotRect, spineWidth } from './CapaAberta'
 
-export const PAPERS = [
-  { id: 'polen80', label: 'Pólen 80 g', sheet: 0.12 },
-  { id: 'polen90', label: 'Pólen 90 g', sheet: 0.135 },
-  { id: 'offset75', label: 'Offset 75 g', sheet: 0.1 },
-  { id: 'offset90', label: 'Offset 90 g', sheet: 0.12 },
-  { id: 'couche115', label: 'Couché 115 g', sheet: 0.1 },
-]
-const SAFE = 5 // margem de segurança (mm)
+export { DEFAULT_COVER }
+
 const DPI = 300
 
-export const DEFAULT_COVER: Omit<Cover, keyof import('../../lib/db').Base | 'bookId'> = {
-  paper: 'polen80', pagesOverride: null, flaps: true, flapW: 80, bleed: 3, mode: 'inteira', images: {},
-  bg: '#1b1a2e', ink: '#f3e6c8', titlePos: 'alto', titleSize: 13, series: '', backTitle: 'Sinopse', flapRight: '', barcode: true,
-}
-
-/** Largura da lombada: folhas × espessura do papel + ~0,5 mm da capa. */
-export function spineWidth(pages: number, paper: string) {
-  const p = PAPERS.find((x) => x.id === paper) ?? PAPERS[0]
-  return Math.max(3, Math.round(((Math.ceil(pages / 2) * p.sheet) + 0.5) * 2) / 2)
-}
-
-interface Part { slot: Exclude<CoverSlot, 'inteira'>; label: string; x: number; w: number }
-export function geometry(tw: number, th: number, sp: number, flaps: boolean, flapW: number, b: number) {
-  const f = flaps ? flapW : 0
-  const parts: Part[] = []
-  let x = b
-  if (flaps) { parts.push({ slot: 'orelhaEsq', label: 'Orelha', x, w: f }); x += f }
-  parts.push({ slot: 'contracapa', label: 'Contracapa', x, w: tw }); x += tw
-  parts.push({ slot: 'lombada', label: `Lombada ${fmt(sp)} mm`, x, w: sp }); x += sp
-  parts.push({ slot: 'capa', label: 'Capa', x, w: tw }); x += tw
-  if (flaps) { parts.push({ slot: 'orelhaDir', label: 'Orelha', x, w: f }); x += f }
-  return { W: x + b, H: th + 2 * b, parts, b, th }
-}
-const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
 const px = (mm: number) => Math.round((mm / 25.4) * DPI)
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]!))
 
-/** Área (com sangria nas bordas externas) que a imagem de cada parte cobre. */
-function slotRect(g: ReturnType<typeof geometry>, slot: CoverSlot) {
-  if (slot === 'inteira') return { x: 0, y: 0, w: g.W, h: g.H }
-  const p = g.parts.find((q) => q.slot === slot)!
-  const first = g.parts[0].slot === slot, last = g.parts[g.parts.length - 1].slot === slot
-  const x = first ? 0 : p.x
-  const r = last ? g.W : p.x + p.w
-  return { x, y: 0, w: r - x, h: g.H }
-}
-function dpiOf(img: CoverImage, w: number, h: number) {
-  const s = Math.max(w / img.w, h / img.h) // mm por pixel (object-fit: cover)
-  return Math.round(25.4 / (s / img.zoom))
-}
 
 async function loadImage(file: File): Promise<CoverImage> {
   const url = URL.createObjectURL(file)
@@ -125,8 +84,11 @@ export default function CoverStudio({ book, trim, autoPages }: Props) {
   const [c, setC] = useState<Cover | null>(null)
   const [slot, setSlot] = useState<CoverSlot>('capa')
   const [guides, setGuides] = useState(true)
+  const [em3d, setEm3d] = useState(false)
   const [synopsis, setSynopsis] = useState(book.synopsis ?? '')
   const saveT = useRef<number | undefined>(undefined)
+  const falta = useRef<(() => void) | null>(null)
+  useEffect(() => { const sai = () => falta.current?.(); window.addEventListener('pagehide', sai); return () => { window.removeEventListener('pagehide', sai); sai() } }, [])
   const sheet = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState<HTMLElement | null>(null)
   const [k, setK] = useState(0.4)
@@ -143,10 +105,12 @@ export default function CoverStudio({ book, trim, autoPages }: Props) {
     const next = { ...c, ...patch }
     setC(next)
     window.clearTimeout(saveT.current)
-    saveT.current = window.setTimeout(() => {
+    falta.current = () => {
+      window.clearTimeout(saveT.current); falta.current = null
       const { id, ownerId: _o, createdAt: _c, updatedAt: _u, deletedAt: _d, bookId: _b, ...rest } = next
       void repos.covers.update(id, rest, { silent: true })
-    }, 450)
+    }
+    saveT.current = window.setTimeout(() => falta.current?.(), 450)
   }
   const setImg = (s: CoverSlot, img: CoverImage | null) => {
     if (!c) return
@@ -161,10 +125,10 @@ export default function CoverStudio({ book, trim, autoPages }: Props) {
 
   useLayoutEffect(() => {
     if (!stage) return
-    const ro = new ResizeObserver(() => setK(Math.min((stage.clientWidth - 40) / (g.W * MM), (stage.clientHeight - 90) / (g.H * MM), 1.2)))
+    const ro = new ResizeObserver(() => stage.clientWidth && setK(Math.min((stage.clientWidth - 40) / (g.W * MM), (stage.clientHeight - 90) / (g.H * MM), 1.2) || 0.4))
     ro.observe(stage)
     return () => ro.disconnect()
-  }, [stage, g.W, g.H])
+  }, [stage, g.W, g.H, em3d])
 
   if (!c) return <p className="muted">Abrindo a capa…</p>
 
@@ -188,15 +152,6 @@ export default function CoverStudio({ book, trim, autoPages }: Props) {
     catch { toast('A impressão não pôde ser aberta aqui. No app instalado ela funciona.') }
   }
 
-  const front = g.parts.find((p) => p.slot === 'capa')!
-  const back = g.parts.find((p) => p.slot === 'contracapa')!
-  const spine = g.parts.find((p) => p.slot === 'lombada')!
-  const fl = g.parts.find((p) => p.slot === 'orelhaEsq'), fr = g.parts.find((p) => p.slot === 'orelhaDir')
-  const imgEl = (s: CoverSlot) => {
-    const im = c.images[s]; if (!im) return null
-    const r = slotRect(g, s)
-    return <div key={s} className="cv2-img" style={{ left: `${r.x}mm`, top: 0, width: `${r.w}mm`, height: `${r.h}mm` }}><img src={im.src} alt="" style={{ objectPosition: `${im.x}% ${im.y}%`, transform: `scale(${im.zoom})`, transformOrigin: `${im.x}% ${im.y}%` }} /></div>
-  }
   const T = (n: number) => `${n}mm`
   const box = (p: { x: number; w: number }, pad = SAFE) => ({ left: T(p.x + pad), top: T(g.b + pad), width: T(p.w - 2 * pad), height: T(g.th - 2 * pad) })
 
@@ -204,7 +159,7 @@ export default function CoverStudio({ book, trim, autoPages }: Props) {
     <div className="diag cv2">
       <aside className="diag-panel glass">
         <p className="eyebrow">Medidas</p>
-        <p className="muted cv2-format">Formato <b>{trim.label}</b> (troque na aba Miolo)</p>
+        <p className="muted cv2-format">Formato <b>{trim.label}</b> (troque na etapa Gráfica)</p>
         <Field label="Papel do miolo">
           <select className="select" value={c.paper} onChange={(e) => set({ paper: e.target.value })}>{PAPERS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}</select>
         </Field>
@@ -253,44 +208,21 @@ export default function CoverStudio({ book, trim, autoPages }: Props) {
 
       <section className="cv2-right">
         <div className="cv2-bar">
-          <label className="row"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} /> Mostrar guias</label>
-          <span className="faint">Toque numa parte da capa para escolher onde entra a imagem.</span>
+          <Tabs id="capa-vista" value={em3d ? '3d' : 'aberta'} onChange={(v) => setEm3d(v === '3d')} items={[{ id: 'aberta', label: 'Aberta' }, { id: '3d', label: 'Em 3D' }]} />
+          {!em3d && <label className="row"><input type="checkbox" checked={guides} onChange={(e) => setGuides(e.target.checked)} /> Mostrar guias</label>}
           <div className="row" style={{ marginLeft: 'auto' }}>
             <Pill size="small" onClick={downloadSvg}><IconDownload width={14} /> Molde SVG</Pill>
             <Pill size="small" onClick={downloadPng}><IconDownload width={14} /> Molde PNG 300 dpi</Pill>
             <Pill size="small" variant="primary" onClick={printCover}><IconDownload width={14} /> PDF da capa</Pill>
           </div>
         </div>
-        <div className="diag-stage glass cv2-stage" ref={setStage}>
-          <style>{COVER2_CSS}</style>
+        <style>{COVER2_CSS}</style>
+        {em3d && <div className="diag-stage glass cv2-stage"><Livro3D book={book} c={c} g={g} synopsis={synopsis} profile={profile} onFinish={(finish) => set({ finish })} /></div>}
+        <div className="diag-stage glass cv2-stage" ref={setStage} hidden={em3d}>
           <div className="cv2-scale" style={{ width: g.W * MM * k, height: g.H * MM * k }}>
             <div style={{ transform: `scale(${k})`, transformOrigin: '0 0', width: `${g.W}mm`, height: `${g.H}mm` }}>
               <div ref={sheet} className={`cv2-sheet ${guides ? 'cv-guides-on' : ''}`} style={{ width: `${g.W}mm`, height: `${g.H}mm`, background: c.bg, color: c.ink }}>
-                {c.mode === 'inteira' ? imgEl('inteira') : g.parts.map((p) => imgEl(p.slot))}
-                {fl && (
-                  <div className="cv2-flap" style={box(fl, 7)}>
-                    {profile.photo && <img className="cv2-photo" src={profile.photo} alt="" />}
-                    <b>{profile.penName || book.author}</b>
-                    {profile.bio && <p>{profile.bio}</p>}
-                  </div>
-                )}
-                <div className="cv2-back" style={box(back, 12)}>
-                  {c.backTitle && <h3>{c.backTitle}</h3>}
-                  {synopsis.split(/\n+/).filter(Boolean).map((t, i) => <p key={i}>{t}</p>)}
-                </div>
-                {c.barcode && <div className="cv2-barcode" style={{ left: T(back.x + back.w - SAFE - 40), top: T(g.b + g.th - SAFE - 24) }}><span>ISBN</span></div>}
-                {spine.w >= 6 && (
-                  <div className="cv2-spine" style={{ left: T(spine.x), top: T(g.b), width: T(spine.w), height: T(g.th) }}>
-                    <span style={{ fontSize: `${Math.min(5, spine.w * 0.42)}mm` }}><b>{book.title}</b> · {book.author}</span>
-                  </div>
-                )}
-                <div className={`cv2-front pos-${c.titlePos}`} style={box(front, 10)}>
-                  {c.series && <small>{c.series}</small>}
-                  <h1 style={{ fontSize: `${c.titleSize}mm` }}>{book.title}</h1>
-                  {book.subtitle && <p>{book.subtitle}</p>}
-                  <b className="cv2-author">{book.author}</b>
-                </div>
-                {fr && <div className="cv2-flap right" style={box(fr, 7)}>{(c.flapRight ?? '').split(/\n+/).filter(Boolean).map((t, i) => <p key={i}>{t}</p>)}</div>}
+                <ArteCapa book={book} c={c} g={g} synopsis={synopsis} profile={profile} />
                 {guides && (
                   <div className="cv2-guides" aria-hidden>
                     <i className="bleed" style={{ borderWidth: `${g.b}mm` }} />
@@ -323,35 +255,3 @@ export default function CoverStudio({ book, trim, autoPages }: Props) {
   )
 }
 
-const COVER2_CSS = `
-.cv2-sheet{position:relative;overflow:hidden;font-family:'Cormorant Garamond','EB Garamond',serif;box-shadow:0 30px 60px rgba(0,0,0,.4)}
-.cv2-sheet>div,.cv2-sheet>button{position:absolute;box-sizing:border-box}
-.cv2-img{overflow:hidden}
-.cv2-img img{width:100%;height:100%;object-fit:cover;display:block}
-.cv2-front{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3mm;text-shadow:0 .4mm 2mm rgba(0,0,0,.55)}
-.cv2-front.pos-alto{justify-content:flex-start}.cv2-front.pos-centro{justify-content:center}.cv2-front.pos-baixo{justify-content:flex-end}
-.cv2-front small{font-family:Cinzel,serif;font-size:3.2mm;letter-spacing:.18em;text-transform:uppercase;opacity:.9}
-.cv2-front h1{font-family:Cinzel,serif;font-weight:500;line-height:1.05;margin:0;text-transform:uppercase;letter-spacing:.04em}
-.cv2-front p{margin:0;font-style:italic;font-size:5.5mm}
-.cv2-author{font-family:Cinzel,serif;font-weight:500;letter-spacing:.22em;font-size:4mm;text-transform:uppercase}
-.cv2-front.pos-alto .cv2-author{margin-top:auto}.cv2-front.pos-baixo .cv2-author{margin-top:4mm}.cv2-front.pos-centro .cv2-author{margin-top:10mm}
-.cv2-back{font-size:4.1mm;line-height:1.45;text-align:justify;text-shadow:0 .3mm 1.5mm rgba(0,0,0,.5)}
-.cv2-back h3{font-family:Cinzel,serif;font-weight:500;font-size:6mm;text-align:center;margin:0 0 5mm;letter-spacing:.08em}
-.cv2-back p{margin:0 0 3mm}
-.cv2-barcode{width:40mm;height:24mm;background:#fff;color:#222;display:grid;place-items:center;font:600 3mm Arial,sans-serif;border-radius:1mm}
-.cv2-spine{display:grid;place-items:center}
-.cv2-spine span{writing-mode:vertical-rl;font-family:Cinzel,serif;letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
-.cv2-flap{font-size:3.5mm;line-height:1.45;display:flex;flex-direction:column;gap:3mm;text-shadow:0 .3mm 1.5mm rgba(0,0,0,.5)}
-.cv2-flap b{font-family:Cinzel,serif;font-weight:500;font-size:4mm;text-align:center}
-.cv2-flap p{margin:0}
-.cv2-flap.right{justify-content:center;text-align:center;font-style:italic;font-size:4mm}
-.cv2-photo{width:30mm;height:30mm;border-radius:50%;object-fit:cover;align-self:center;border:.6mm solid currentColor}
-.cv2-guides{inset:0;pointer-events:none}
-.cv2-guides i{position:absolute;display:block}
-.cv2-guides .bleed{inset:0;border-style:solid;border-color:rgba(232,71,79,.28)}
-.cv2-guides .fold{top:0;bottom:0;border-left:.35mm dashed rgba(120,170,255,.95)}
-.cv2-guides .safe{border:.3mm dashed rgba(60,210,140,.8)}
-.cv2-hit{background:transparent;border:0;cursor:pointer;padding:0}
-.cv2-hit.on{outline:.8mm solid rgba(214,176,98,.9);outline-offset:-.8mm}
-@media print{.cv2-hit,.cv2-guides{display:none!important}.cv2-sheet{box-shadow:none}}
-`

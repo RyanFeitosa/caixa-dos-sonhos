@@ -7,9 +7,9 @@ import { Arvore } from './Arvore'
 import { KINDS, kindOf } from './tipos'
 
 /** Universo › Árvores: escolhe ou cria uma árvore de conteúdo e abre o editor. */
-export default function Arvores({ bookId, ownerId, onOpenRef }: { bookId: string; ownerId: string; onOpenRef: (r: TreeRef) => void }) {
-  const key = `cds:arvore:${bookId}`
-  const trees = useLiveQuery(async () => (await repos.trees.listByBook(bookId)).sort((a, b) => a.createdAt - b.createdAt), [bookId])
+export default function Arvores({ bookId, ownerId, onOpenRef, only }: { bookId: string; ownerId: string; onOpenRef: (r: TreeRef) => void; /** Mostra e cria só este tipo (ex.: a aba Família do Enredo). */ only?: TreeKind }) {
+  const key = `cds:arvore:${only ? `${only}:` : ''}${bookId}`
+  const trees = useLiveQuery(async () => (await repos.trees.listByBook(bookId)).filter((t) => !only || t.kind === only).sort((a, b) => a.createdAt - b.createdAt), [bookId, only])
   const [cur, setCur] = useState<string | null>(() => localStorage.getItem(key))
   const [making, setMaking] = useState(false)
   if (!trees) return <p className="muted">Abrindo as árvores…</p>
@@ -30,15 +30,15 @@ export default function Arvores({ bookId, ownerId, onOpenRef }: { bookId: string
       {trees.length > 0 && (
         <div className="av-tabs" role="tablist" aria-label="Árvores deste livro">
           {trees.map((t) => <button key={t.id} role="tab" aria-selected={!making && t.id === tree?.id} className={`chip ${!making && t.id === tree?.id ? 'on' : ''}`} onClick={() => open(t.id)}>{t.name || 'Sem nome'}</button>)}
-          <button className={`chip ${making ? 'on' : ''}`} onClick={() => setMaking((m) => !m)}><IconPlus width={14} /> Nova árvore</button>
+          <button className={`chip ${making ? 'on' : ''}`} onClick={() => (only ? void create(only) : setMaking((m) => !m))}><IconPlus width={14} /> Nova árvore</button>
         </div>
       )}
       {making || !tree ? (
         <section className="av-new">
-          <h2 className="display">Que árvore vai crescer?</h2>
+          <h2 className="display">{only ? 'Nenhuma família ainda' : 'Que árvore vai crescer?'}</h2>
           <p className="muted">Mostre como as coisas do seu mundo nascem umas das outras. Cada item pode ser ligado a uma ficha do Universo.</p>
           <div className="av-kinds">
-            {KINDS.map((k) => (
+            {KINDS.filter((k) => !only || k.id === only).map((k) => (
               <button key={k.id} className="av-kind glass" onClick={() => create(k.id)}>
                 <Sketch kind={k.id} />
                 <b className="display">{k.label}</b>

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useWorkspace } from '../../auth/session'
 import { repos } from '../../lib/repository'
 import type { Scene } from '../../lib/db'
-import { Field, ModuleHead, Pill, Sheet, Tabs } from '../../components/ui'
+import { Field, Pill, Sheet } from '../../components/ui'
 import { IconPlus } from '../../components/icons'
 
 const COLUMNS = [
@@ -16,9 +16,9 @@ const COLUMNS = [
 ]
 const PAPER = ['#efe0bd', '#f3d3c4', '#d9e3c8', '#d6dcec', '#ead4ec', '#f6efd9']
 
-export default function Roteiro() {
+/** Cenas em etapas (quadro) ou soltas (mural de cortiça). */
+export default function Cenas({ view }: { view: 'cenas' | 'mural' }) {
   const { book, ownerId, setActiveChapterId } = useWorkspace()
-  const [view, setView] = useState<'quadro' | 'mural'>('quadro')
   const [edit, setEdit] = useState<Scene | null>(null)
   const scenes = useLiveQuery(async () => (book ? (await repos.scenes.listByBook(book.id)).sort((a, b) => a.order - b.order) : []), [book?.id])
   const chapters = useLiveQuery(async () => (book ? (await repos.chapters.listByBook(book.id)).sort((a, b) => a.order - b.order) : []), [book?.id]) ?? []
@@ -58,12 +58,9 @@ export default function Roteiro() {
 
   return (
     <>
-      <ModuleHead title="Roteiro" sub="Organize cenas e capítulos. Arraste os cartões.">
-        <Tabs id="rot" value={view} onChange={setView} items={[{ id: 'quadro', label: 'Quadro' }, { id: 'mural', label: 'Mural de cortiça' }]} />
-        <Pill variant="primary" onClick={() => add()}><IconPlus width={16} /> Cena</Pill>
-      </ModuleHead>
+      <div className="spread en-cab"><p className="muted">Arraste os cartões. Toque em um para ligar a cena ao capítulo dela.</p><Pill variant="primary" size="small" onClick={() => add()}><IconPlus width={16} /> Cena</Pill></div>
 
-      {view === 'quadro' ? (
+      {view === 'cenas' ? (
         <div className="kanban">
           {COLUMNS.map((c) => {
             const items = scenes.filter((s) => s.column === c.id)
