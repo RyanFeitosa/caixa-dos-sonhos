@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync, statSync, readdirSync } from '
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
+import { instalar, nativosQuebrados } from './dependencias.mjs'
 
 const raiz = join(dirname(fileURLToPath(import.meta.url)), '..')
 process.chdir(raiz)
@@ -17,13 +18,32 @@ const hashDe = (arquivos) => {
 }
 const lerMarca = (f) => (existsSync(f) ? readFileSync(f, 'utf8').trim() : '')
 
-// 1) Dependências: só quando node_modules não existe ou package.json/lock mudaram.
+// 1) Dependências: quando node_modules não existe, package.json/lock mudaram ou alguma parte nativa não abre.
 const marcaDeps = join('node_modules', '.caixa-deps')
-const depsAgora = hashDe(['package.json', 'package-lock.json', process.version])
-if (!existsSync('node_modules') || lerMarca(marcaDeps) !== depsAgora) {
-  console.log('\n  Instalando as dependências (só na primeira vez ou quando o app for atualizado)...\n')
-  if (!run(['install', '--no-audit', '--no-fund'])) { console.error('\n  Falha ao instalar as dependências.'); process.exit(1) }
-  writeFileSync(marcaDeps, hashDe(['package.json', 'package-lock.json', process.version]))
+const hashDeps = () => hashDe(['package.json', 'package-lock.json', process.version])
+const emDia = existsSync('node_modules') && lerMarca(marcaDeps) === hashDeps()
+const quebradosAntes = emDia ? nativosQuebrados() : []
+if (!emDia || quebradosAntes.length) {
+  console.log(emDia
+    ? `\n  Faltam partes da instalação (${quebradosAntes.join(', ')}). Consertando sozinho...\n`
+    : '\n  Instalando as dependências (só na primeira vez ou quando o app for atualizado)...\n')
+  // --include: instala tudo mesmo se o npm do computador estiver configurado para pular partes.
+  const npmInstall = () => run(['install', '--no-audit', '--no-fund', '--include=optional', '--include=dev'])
+  let resultado
+  try {
+    resultado = instalar({ npmInstall })
+  } catch (erro) {
+    console.error(`\n  Não consegui trocar os arquivos da instalação (${erro.code ?? erro.message}).`)
+    console.error('  Feche outras janelas da Caixa dos Sonhos e editores abertos nesta pasta e tente de novo.')
+    process.exit(1)
+  }
+  if (!resultado.ok) {
+    console.error('\n  Falha ao instalar as dependências.')
+    if (resultado.quebrados.length) console.error(`  Não abriram: ${resultado.quebrados.join(', ')} (${process.platform} ${process.arch}, Node ${process.version}).`)
+    console.error('  Confira a internet e se o antivírus não bloqueou arquivos desta pasta, e abra de novo.')
+    process.exit(1)
+  }
+  writeFileSync(marcaDeps, hashDeps())
 } else {
   console.log('  Dependências já instaladas.')
 }
