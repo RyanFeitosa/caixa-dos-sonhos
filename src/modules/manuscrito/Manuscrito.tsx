@@ -2,11 +2,12 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useWorkspace } from '../../auth/session'
-import { db, today, type Chapter, type Character } from '../../lib/db'
+import { db, today, type Chapter } from '../../lib/db'
 import { addWordsToday, countWords, repos, setSetting } from '../../lib/repository'
 import { importDocx } from '../../lib/text'
 import { usePrefs } from '../../lib/prefs'
-import { findContradictions, findRepetitions, nameForms, plainFromHtml, strip, tokenize, topRepeated, type Issue } from '../../lib/guardian'
+import { findContradictions, findRepetitions, plainFromHtml, strip, tokenize, topRepeated, type Issue } from '../../lib/guardian'
+import { addAlias, buildEnts, buildMatcher, createFicha, findUnknown, openFicha, type Ent, type Unknown } from '../../lib/mundo'
 import { lemmaKey } from '../../lib/thesaurus'
 import { IconFocus, IconPlus, IconSpark, IconTrash, IconUpload } from '../../components/icons'
 import { Pill, Portal, useToast } from '../../components/ui'
@@ -14,11 +15,16 @@ import { DEFAULT_LAYOUT, MM, TRIMS } from '../diagramacao/paginate'
 import { Editor, type EditorHandle } from './Editor'
 import { Assistant, type AssistMode } from './Assistant'
 import { WordPop, type Pop } from './WordPop'
+import { Mencoes } from './Mencoes'
+import { Mundo, type EntCount } from './Mundo'
 import { SidePanel, type PanelTab } from './SidePanel'
 import { buildIndex, caretFromPoint, offsetOf, pageStarts, paint, rangeOf, type TextIndex } from './textmap'
 
-type Mark = { kind: 'rep' | 'contra' | 'nome'; start: number; end: number; key?: string; count?: number; issue?: Issue; char?: Character }
+type Mark = { kind: 'rep' | 'contra' | 'nome' | 'novo'; start: number; end: number; key?: string; count?: number; issue?: Issue; ents?: Ent[]; name?: string }
 interface GuardPrefs { issues: string[]; words: string[] }
+/** Nomes citados com @ ainda sem ficha, e os que a autora disse que não são nomes. */
+interface NamePrefs { cited: string[]; ignored: string[] }
+const NONE: never[] = []
 
 const ls = { get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } }, set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* */ } } }
 
@@ -30,18 +36,26 @@ export default function Manuscrito() {
     async () => (book ? (await repos.chapters.listByBook(book.id)).sort((a, b) => a.order - b.order) : []),
     [book?.id],
   )
-  const chars = useLiveQuery(() => (book ? repos.characters.listByBook(book.id) : []), [book?.id]) ?? []
-  const places = useLiveQuery(() => (book ? repos.places.listByBook(book.id) : []), [book?.id]) ?? []
+  const chars = useLiveQuery(() => (book ? repos.characters.listByBook(book.id) : []), [book?.id]) ?? NONE
+  const places = useLiveQuery(() => (book ? repos.places.listByBook(book.id) : []), [book?.id]) ?? NONE
+  const entries = useLiveQuery(() => (book ? repos.entries.listByBook(book.id) : []), [book?.id]) ?? NONE
+  const ents = useMemo(() => buildEnts(chars, places, entries), [chars, places, entries])
+  const matcher = useMemo(() => buildMatcher(ents), [ents])
   const todayWords = useLiveQuery(async () => (book ? (await db.stats.get(`${ownerId}:${book.id}:${today()}`))?.words ?? 0 : 0), [book?.id]) ?? 0
   const guardKey = `guardiao:${book?.id}`
   const guardRow = useLiveQuery(() => db.settings.get(`${ownerId}:${guardKey}`), [ownerId, guardKey])
   const gv = (guardRow?.value as Partial<GuardPrefs>) ?? {}
   const guard: GuardPrefs = { issues: gv.issues ?? [], words: gv.words ?? [] }
 
+  const nameKey = `citacoes:${book?.id}`
+  const nameRow = useLiveQuery(() => db.settings.get(`${ownerId}:${nameKey}`), [ownerId, nameKey])
+  const nv = nameRow?.value as Partial<NamePrefs> | undefined
+  const cited = nv?.cited ?? NONE, notNames = nv?.ignored ?? NONE
+
   const [focus, setFocus] = useState(false)
   const [side, setSide] = useState(() => window.innerWidth > 1100)
   const [panel, setPanel] = useState(() => window.innerWidth > 1280 && ls.get('cds:ms-panel') !== '0')
-  const [panelTab, setPanelTab] = useState<PanelTab>('guardiao')
+  const [panelTab, setPanelTab] = useState<PanelTab>('mundo')
   const [zoom, setZoom] = useState(() => Number(ls.get('cds:ms-zoom')) || 0)
   const [fitZoom, setFitZoom] = useState(1.3)
   const [saved, setSaved] = useState<'salvo' | 'salvando'>('salvo')
@@ -51,6 +65,9 @@ export default function Manuscrito() {
   const [assist, setAssist] = useState<{ open: boolean; mode: AssistMode; range: Range | null }>({ open: false, mode: 'revisao', range: null })
   const [issues, setIssues] = useState<Issue[]>([])
   const [repeated, setRepeated] = useState<{ key: string; word: string; count: number }[]>([])
+  const [counts, setCounts] = useState<Map<string, EntCount>>(new Map())
+  const [unknown, setUnknown] = useState<Unknown[]>([])
+  const [openEnt, setOpenEnt] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
   const [pop, setPop] = useState<Pop | null>(null)
   const [starts, setStarts] = useState<number[]>([])
@@ -137,18 +154,6 @@ export default function Manuscrito() {
     idxRef.current = idx
     setParas(idx.paras.filter((p) => p.end > p.start).length)
     const marks: Mark[] = []
-    // nomes das personagens (clique abre a ficha)
-    const names = new Set<string>()
-    for (const c of chars) {
-      for (const f of nameForms(c)) {
-        f.split(/\s+/).forEach((w) => names.add(strip(w)))
-        const re = new RegExp(`(?<![\\p{L}\\p{N}])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu')
-        for (const m of idx.text.matchAll(re)) marks.push({ kind: 'nome', start: m.index!, end: m.index! + m[0].length, char: c })
-      }
-    }
-    for (const p of places) p.name.split(/\s+/).forEach((w) => names.add(strip(w)))
-    const { marks: reps, counts } = findRepetitions(idx.text, names, ignored)
-    for (const r of reps) marks.push({ kind: 'rep', start: r.tok.start, end: r.tok.end, key: r.key, count: r.count })
     const texts = chapters.map((ch) => {
       if (ch.id === current.id) return { id: ch.id, title: ch.title, text: idx.text }
       const c = plainCache.current.get(ch.id)
@@ -157,20 +162,45 @@ export default function Manuscrito() {
       plainCache.current.set(ch.id, { at: ch.updatedAt, text })
       return { id: ch.id, title: ch.title, text }
     })
-    const iss = findContradictions(texts, chars, places.map((p) => p.name)).filter((i) => !dismissed.has(i.id))
+    // tudo o que tem ficha: personagens, locais, objetos… (clique abre a ficha)
+    const tally = new Map<string, EntCount>()
+    const known = matcher.find(idx.text)
+    for (const t of texts) {
+      const seen = new Set<string>()
+      for (const m of t.id === current.id ? known : matcher.find(t.text)) {
+        const c = tally.get(m.ents[0].id) ?? { here: 0, chapters: 0, total: 0 }
+        c.total++
+        if (t.id === current.id) c.here++
+        if (!seen.has(m.ents[0].id)) { seen.add(m.ents[0].id); c.chapters++ }
+        tally.set(m.ents[0].id, c)
+      }
+    }
+    for (const m of known) marks.push({ kind: 'nome', ...m })
+    const iss = findContradictions(texts, chars, [...places, ...entries].flatMap((p) => [p.name, ...(p.aliases ?? [])])).filter((i) => !dismissed.has(i.id))
     for (const i of iss) if (i.chapterId === current.id) marks.push({ kind: 'contra', start: i.start, end: i.end, issue: i })
+    // nomes sem ficha; os que o Guardião já aponta como erro de grafia ficam só com ele
+    const typos = iss.filter((i) => i.kind === 'nome').map((i) => strip(i.snippet[1]))
+    const news = findUnknown(texts, current.id, ents, known, cited, new Set([...notNames.map(strip), ...typos, strip(book?.author ?? ''), strip(book?.title ?? '')]))
+    for (const u of news) for (const sp of u.spots) marks.push({ kind: 'novo', ...sp, name: u.name, count: u.count })
+    const names = new Set<string>()
+    for (const n of [...ents.flatMap((e) => [e.name, ...e.aliases]), ...news.map((u) => u.name)]) n.split(/\s+/).forEach((w) => names.add(strip(w)))
+    const { marks: reps, counts } = findRepetitions(idx.text, names, ignored)
+    for (const r of reps) marks.push({ kind: 'rep', start: r.tok.start, end: r.tok.end, key: r.key, count: r.count })
+    setCounts(tally)
+    setUnknown(news)
     marksRef.current = marks
     setIssues(iss)
     setRepeated(topRepeated(counts).filter((r) => !ignored.has(r.key)))
     const R = (k: Mark['kind']) => marks.filter((m) => m.kind === k).map((m) => rangeOf(idx, m.start, m.end)).filter(Boolean) as Range[]
     paint('cds-nome', R('nome'))
+    paint('cds-novo', R('novo'))
     paint('cds-rep', prefs.revisaoAoVivo ? R('rep') : [])
     paint('cds-contra', prefs.revisaoAoVivo ? R('contra') : [])
     setScanning(false)
     // "Ver no texto" vindo de outro capítulo
     const j = jumpRef.current
     if (j && j.chapterId === current.id) { jumpRef.current = null; window.setTimeout(() => showRange(j.start, j.end), 60) }
-  }, [current, chapters, chars, places, ignored, dismissed, prefs.revisaoAoVivo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [current, chapters, chars, places, entries, ents, matcher, cited, notNames, ignored, dismissed, prefs.revisaoAoVivo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const computePages = useCallback(() => {
     const el = editor.current?.el
@@ -200,7 +230,7 @@ export default function Manuscrito() {
     const t = window.setTimeout(() => { analyze(); computePages() }, 80)
     return () => window.clearTimeout(t)
   }, [current?.id, analyze, computePages])
-  useEffect(() => () => { ['cds-nome', 'cds-rep', 'cds-contra', 'cds-alvo', 'cds-dim'].forEach((n) => paint(n, [])) }, [])
+  useEffect(() => () => { ['cds-nome', 'cds-novo', 'cds-rep', 'cds-contra', 'cds-alvo', 'cds-dim'].forEach((n) => paint(n, [])) }, [])
 
   const onChange = useCallback((get: () => string) => {
     if (!current) return
@@ -262,13 +292,14 @@ export default function Manuscrito() {
     const off = offsetOf(idx, c.node, c.offset)
     if (off === null) return
     const hit = (k: Mark['kind']) => marksRef.current.find((m) => m.kind === k && off >= m.start && off <= m.end)
-    const m = (prefs.revisaoAoVivo ? hit('contra') ?? hit('rep') : undefined) ?? hit('nome')
+    const m = (prefs.revisaoAoVivo ? hit('contra') ?? hit('rep') : undefined) ?? hit('nome') ?? hit('novo')
     if (!m) return
     const r = rangeOf(idx, m.start, m.end)
     if (!r) return
     const rect = r.getBoundingClientRect()
     if (m.kind === 'contra') setPop({ kind: 'contra', issue: m.issue!, rect })
-    else if (m.kind === 'nome') setPop({ kind: 'nome', char: m.char!, rect })
+    else if (m.kind === 'nome') setPop({ kind: 'nome', ent: m.ents![0], others: m.ents!.slice(1), rect })
+    else if (m.kind === 'novo') setPop({ kind: 'novo', name: m.name!, count: m.count ?? 1, rect })
     else {
       const word = idx.text.slice(m.start, m.end)
       setPop({
@@ -286,9 +317,24 @@ export default function Manuscrito() {
     }
   }
 
-  const openChar = (id: string) => {
-    try { sessionStorage.setItem('cds:abrir-ficha', id) } catch { /* */ }
-    location.hash = 'universo'
+  const openChar = (id: string) => openFicha('personagem', id)
+
+  // ---------- Mundo ao lado do texto ----------
+  const peek = (id: string) => { setOpenEnt(id); setPanelTab('mundo'); setPanel(true) }
+  const saveNames = (g: Partial<NamePrefs>) => void setSetting(ownerId, nameKey, { cited, ignored: notNames, ...g })
+  const cite = (name: string) => saveNames({ cited: [...new Set([...cited, name])], ignored: notNames.filter((n) => strip(n) !== strip(name)) })
+  const ignoreName = (name: string) => saveNames({ cited: cited.filter((n) => n !== name), ignored: [...new Set([...notNames, name])] })
+  const newFicha = async (kind: string, name: string) => {
+    if (!book) return
+    const { id } = await createFicha(ownerId, book.id, kind, name)
+    toast(`Ficha de “${name}” criada.`)
+    // no celular o painel cobriria o texto; lá a ficha fica a um toque no nome
+    if (window.innerWidth > 900) peek(id)
+  }
+  const joinName = async (e: Ent, name: string) => { await addAlias(e, name); toast(`“${name}” agora é outro nome de ${e.name}.`) }
+  const showMentions = (x: Ent | Unknown) => {
+    const m = 'spots' in x ? x.spots[0] : marksRef.current.find((k) => k.kind === 'nome' && k.ents?.some((e) => e.id === x.id))
+    if (m) showRange(m.start, m.end)
   }
 
   const seeIssue = (i: Issue) => {
@@ -458,9 +504,10 @@ export default function Manuscrito() {
                 ref={editor}
                 initialHtml={current.content}
                 onChange={onChange}
-                placeholder="Era uma vez… (dica: “- ” vira travessão e “***” vira quebra de cena)"
+                placeholder="Era uma vez… (dica: “@” cita alguém do seu mundo, “- ” vira travessão e “***” vira quebra de cena)"
                 onSelectionChange={setRange}
               />
+              <Mencoes key={`m${current.id}`} editor={editor} ents={ents} onCite={cite} onCreate={(k, n) => void newFicha(k, n)} />
               {markers.map((m) => (
                 <div key={m.n} className="pg-break" style={{ top: m.y }} aria-hidden="true"><span>página {m.n}</span></div>
               ))}
@@ -490,9 +537,10 @@ export default function Manuscrito() {
 
       <AnimatePresence initial={false}>
         {panel && current && (
-          <motion.div className="ms-panel-wrap" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>
+          <motion.div className={`ms-panel-wrap ${panelTab === 'mundo' && openEnt ? 'mundo-aberto' : ''}`} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>
             <SidePanel tab={panelTab} setTab={setPanelTab} chapter={current} chapters={chapters} issues={issues} repeated={repeated} scanning={scanning}
-              onSee={seeIssue} onDismiss={(id) => saveGuard({ issues: [...guard.issues, id] })} onShowWord={showWord} onClose={togglePanel} />
+              onSee={seeIssue} onDismiss={(id) => saveGuard({ issues: [...guard.issues, id] })} onShowWord={showWord} onClose={togglePanel}
+              mundo={<Mundo ents={ents} counts={counts} unknown={unknown} openId={openEnt} setOpenId={setOpenEnt} onCreate={(k, n) => void newFicha(k, n)} onIgnore={ignoreName} onShow={showMentions} />} />
           </motion.div>
         )}
       </AnimatePresence>
@@ -501,7 +549,8 @@ export default function Manuscrito() {
         <WordPop pop={pop} onClose={() => setPop(null)}
           onIgnoreWord={(k) => saveGuard({ words: [...guard.words, k] })}
           onDismissIssue={(id) => saveGuard({ issues: [...guard.issues, id] })}
-          onOpenChar={openChar} />
+          onOpenChar={openChar} onOpenEnt={(e) => openFicha(e.type, e.id)} onPeek={(e) => peek(e.id)}
+          ents={ents} onCreate={(k, n) => void newFicha(k, n)} onAlias={(e, n) => void joinName(e, n)} onIgnoreName={ignoreName} />
       )}
 
       <Assistant

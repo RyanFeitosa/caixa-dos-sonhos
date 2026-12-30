@@ -1,0 +1,95 @@
+/* ===================== Universo › Linhas do tempo ===================== */
+.lt { --lt-emblem: #fbf4e4; display: grid; gap: 14px; }
+.lt-emblem { flex: none; display: block; }
+.lt-search { width: 200px; min-height: 36px; padding: 6px 14px; font-size: 14px; border-radius: 999px; }
+
+.lt-stage { position: relative; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); height: clamp(460px, calc(100svh - 270px), 900px); overflow: hidden; }
+.lt-stage.with-panel { grid-template-columns: 320px minmax(0, 1fr); }
+.lt-bar { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.lt-bar form { gap: 6px; flex-wrap: nowrap; }
+.lt-here { display: flex; align-items: center; gap: 10px; min-height: 36px; border: 0; background: none; cursor: pointer; text-align: left; }
+.lt-here:disabled { cursor: default; color: var(--ink-faint); }
+.lt-here i { width: 14px; height: 22px; border-radius: 3px; flex: none; }
+.lt-here b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.lt-btn { min-width: 36px; height: 36px; display: inline-grid; place-items: center; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink-soft); cursor: pointer; flex: none; font-size: 17px; }
+.lt-btn.txt { padding: 0 12px; font-size: 13.5px; }
+.lt-btn:hover { background: var(--gold-soft); color: var(--ink); }
+.lt-year { width: 84px; height: 36px; text-align: center; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--paper) 70%, transparent); font-variant-numeric: tabular-nums; appearance: textfield; -moz-appearance: textfield; }
+.lt-year::-webkit-inner-spin-button { display: none; }
+.lt-sep { width: 1px; height: 22px; background: var(--line); }
+
+.lt-axis { position: relative; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.lt-axis:active { cursor: grabbing; }
+.lt-axis:focus-visible { outline-offset: -3px; }
+.lt-tick { position: absolute; left: 0; right: 34px; top: 0; height: 0; border-top: 1px solid var(--line); pointer-events: none; }
+.lt-tick.sub { border-top-style: dashed; }
+.lt-tick small { position: absolute; left: 8px; top: 2px; font-size: 11.5px; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.lt-spine { position: absolute; background: var(--line); }
+.lt-era { position: absolute; border: 0; padding: 0; cursor: pointer; display: grid; place-items: center; overflow: hidden; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.18); }
+.lt-era:hover { filter: brightness(1.08); }
+.lt-era span { writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Cinzel', serif; font-size: 13px; letter-spacing: 0.06em; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lt-dur { position: absolute; width: 5px; border-radius: 3px; pointer-events: none; }
+
+.lt-slot { position: absolute; top: 0; height: 0; display: flex; align-items: center; pointer-events: none; }
+.lt-slot.esq { flex-direction: row-reverse; }
+.lt-stem { height: 2px; flex: none; opacity: 0.7; }
+.lt-card { pointer-events: auto; display: flex; align-items: center; gap: 9px; height: 54px; padding: 4px 14px 4px 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); color: var(--paper-ink); cursor: pointer; text-align: left; }
+.lt-card:hover, .lt-card.on { border-color: var(--gold); }
+.lt-card.on { box-shadow: 0 0 0 2px var(--gold-soft); }
+.lt-card span { display: grid; }
+.lt-card b { font-family: 'Cormorant Garamond', serif; font-size: 17px; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lt-card small { font-size: 12px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.lt-now { position: absolute; left: 0; right: 34px; height: 0; border-top: 1px solid var(--gold); opacity: 0.85; pointer-events: none; }
+.lt-now small { position: absolute; left: 4px; top: -11px; padding: 1px 7px; border-radius: 6px; border: 1px solid var(--gold); background: var(--paper); color: var(--paper-ink); font-style: normal; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.lt-mini { position: absolute; right: 8px; top: 10px; bottom: 10px; width: 18px; border-radius: 5px; background: var(--line); cursor: ns-resize; touch-action: none; }
+.lt-mini i { position: absolute; left: 0; right: 0; min-height: 2px; }
+.lt-mini b { position: absolute; left: 4px; right: 4px; height: 2px; margin-top: -1px; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.6); }
+.lt-mini u { position: absolute; left: -4px; right: -4px; min-height: 8px; border: 2px solid var(--ink); border-radius: 5px; }
+
+.lt-panel { position: relative; border-right: 1px solid var(--line); background: var(--glass-strong); padding: 22px 20px; overflow-y: auto; display: grid; gap: 16px; align-content: start; justify-items: start; }
+.lt-panel header { display: grid; justify-items: center; text-align: center; gap: 6px; width: 100%; }
+.lt-panel h3 { margin: 4px 0 0; font-size: 19px; line-height: 1.25; }
+.lt-panel header small { color: var(--ink-soft); }
+.lt-panel > p { margin: 0; }
+.lt-close { position: absolute; top: 10px; right: 10px; }
+.lt-text { white-space: pre-wrap; font-family: 'Cormorant Garamond', serif; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.lt-era-dot { width: 46px; height: 46px; border-radius: 10px; }
+.lt-links { display: grid; gap: 2px; justify-items: start; width: 100%; }
+.lt-links .eyebrow { margin: 0 0 4px; }
+.lt-link { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 10px 4px 4px; border: 0; border-radius: 10px; background: none; cursor: pointer; text-align: left; }
+.lt-link:hover { background: var(--gold-soft); }
+.lt-link i { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-style: normal; font-family: 'Cinzel', serif; font-size: 13px; flex: none; }
+.lt-link svg { margin: 0 6px; color: var(--gold); flex: none; }
+.lt-list { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 2px; }
+.lt-list button { width: 100%; display: flex; gap: 10px; align-items: center; min-height: 46px; padding: 5px 8px; border: 0; border-radius: 10px; background: none; cursor: pointer; text-align: left; }
+.lt-list button:hover { background: var(--gold-soft); }
+.lt-list span { display: grid; }
+.lt-list b { font-family: 'Cormorant Garamond', serif; font-size: 17px; line-height: 1.2; }
+.lt-list small { color: var(--ink-soft); font-size: 12px; }
+
+.lt-undated p { margin: 0 0 8px; }
+.lt-tip { margin: 0; font-size: 13px; }
+
+.lt-form { display: grid; gap: 14px; margin: 0 !important; }
+.lt-date { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 8px; }
+.lt-picks { display: flex; flex-wrap: wrap; gap: 6px; max-height: 150px; overflow-y: auto; }
+.lt-kinds { --lt-emblem: #fbf4e4; display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 4px; }
+.lt-kinds button { display: grid; justify-items: center; gap: 3px; padding: 7px 2px; border: 1px solid transparent; border-radius: 12px; background: none; cursor: pointer; color: var(--ink-soft); }
+.lt-kinds button.on { border-color: var(--gold); background: var(--gold-soft); color: var(--ink); }
+.lt-kinds small { font-size: 11.5px; }
+.lt-era-edit { display: grid; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--line); border-left-width: 5px; border-radius: 12px; }
+.lt-era-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+
+@media (max-width: 1000px) {
+  .lt-stage.with-panel { grid-template-columns: minmax(0, 1fr); }
+  .lt-panel { position: absolute; left: 0; right: 0; bottom: 0; max-height: 72%; z-index: 3; border-right: 0; border-top: 1px solid var(--gold); border-radius: 18px 18px 0 0; background: var(--paper); }
+}
+@media (max-width: 600px) {
+  .lt-bar { flex-wrap: wrap; padding: 6px 8px; }
+  .lt-bar form { width: 100%; justify-content: space-between; }
+  .lt-year { width: 70px; }
+  .lt-search { width: 100%; }
+  .lt-stage { height: clamp(400px, calc(100svh - 330px), 700px); }
+}

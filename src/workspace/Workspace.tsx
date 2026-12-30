@@ -1,17 +1,18 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useSession } from '../auth/session'
 import { db } from '../lib/db'
-import { repos } from '../lib/repository'
 import { syncEngine } from '../lib/sync'
 import { IconGear, IconGlass, IconLock, IconMoon, IconOut, IconPlus, IconSun } from '../components/icons'
+import { EXEMPLO_ID, EXEMPLO_SENHA } from '../lib/exemplo'
 import { usePrefs } from '../lib/prefs'
 import { Logo } from '../components/Logo'
 import { Pill } from '../components/ui'
 import { PlayerProvider } from '../modules/musica/player'
 import { MiniPlayer } from '../modules/musica/MiniPlayer'
 import { Reserved } from '../modules/reservado/Reserved'
+import { NovoLivro, NovoLivroCtx } from '../modules/novolivro/NovoLivro'
 import { DEFAULT_MODULE, MODULES, findModule } from './modules'
 
 
@@ -64,6 +65,7 @@ function LockScreen() {
         <div style={{ display: 'grid', placeItems: 'center', marginBottom: 6 }}><Logo variant="completo" size={120} /></div>
         <h2 className="display">Caixa fechada</h2>
         <p className="sub">{profile?.name}, digite sua senha para continuar.</p>
+        {profile?.id === EXEMPLO_ID && <p className="note">Perfil de exemplo. Senha: <b>{EXEMPLO_SENHA}</b></p>}
         <div style={{ display: 'grid', gap: 12 }}>
           <input className="input" type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Senha" />
           {err && <p className="error">Senha incorreta.</p>}
@@ -88,8 +90,9 @@ function SyncBadge() {
 const THEME_NAME = { escuro: 'Obsidiana', claro: 'Pergaminho', glass: 'Vidro' } as const
 
 export function Workspace({ route, go }: { route: string; go: (h: string) => void }) {
-  const { profile, book, books, setBookId, theme, toggleTheme, lock, locked, signOut } = useSession()
+  const { profile, book, books, setBookId, theme, toggleTheme, lock, locked, signOut, setActiveChapterId } = useSession()
   const [menu, setMenu] = useState(false)
+  const [criando, setCriando] = useState(false)
   const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('cds:nav') === '1' } catch { return false } })
   const toggleNav = () => setCollapsed((c) => { try { localStorage.setItem('cds:nav', c ? '0' : '1') } catch { /* */ } return !c })
   const mod = findModule(route) ?? findModule(DEFAULT_MODULE)!
@@ -108,16 +111,7 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
     return () => { evs.forEach((e) => window.removeEventListener(e, bump)); window.clearInterval(t) }
   }, [lock, idleMs])
 
-  const newBook = async () => {
-    if (!profile) return
-    const b = await repos.books.create(profile.id, {
-      title: 'Novo livro', author: profile.name, coverColor: '#24324a', accentColor: '#d6b062', wordGoal: 80000, dailyGoal: 500, synopsis: '',
-    })
-    await repos.chapters.create(profile.id, { bookId: b.id, title: 'Capítulo 1', order: 1, content: '', wordCount: 0 })
-    setBookId(b.id)
-    setMenu(false)
-    go('biblioteca')
-  }
+  const newBook = useCallback(() => { setMenu(false); setCriando(true) }, [])
 
   const words = useLiveQuery(async () => {
     if (!book) return 0
@@ -126,6 +120,7 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
   }, [book?.id]) ?? 0
 
   return (
+    <NovoLivroCtx.Provider value={newBook}>
     <PlayerProvider>
       <div className={`ws ${collapsed ? 'nav-collapsed' : ''}`}>
         <header className="ws-top">
@@ -187,8 +182,15 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
 
         <MiniPlayer onOpen={() => go('musica')} />
         <SideNav active={mod.id} go={go} collapsed={collapsed} toggle={toggleNav} />
+        {criando && profile && (
+          <NovoLivro
+            onClose={() => setCriando(false)}
+            onCreated={(b, chapterId) => { setCriando(false); setBookId(b.id); setActiveChapterId(chapterId); go('manuscrito') }}
+          />
+        )}
         <AnimatePresence>{locked && <LockScreen />}</AnimatePresence>
       </div>
     </PlayerProvider>
+    </NovoLivroCtx.Provider>
   )
 }

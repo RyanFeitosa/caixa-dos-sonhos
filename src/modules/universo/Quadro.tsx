@@ -29,6 +29,8 @@ export function Quadro({ bookId, ownerId, bookTitle, onOpenChar }: P) {
 
   const [cards, setCards] = useState<BoardCard[]>([])
   const [legend, setLegend] = useState<LegendKind[]>(DEFAULT_LEGEND)
+  const semVista = useRef<boolean | null>(null)
+  if (semVista.current === null) { try { semVista.current = !localStorage.getItem(`cds:quadro-view:${bookId}`) } catch { semVista.current = true } }
   const [view, setView] = useState<View>(() => { try { return JSON.parse(localStorage.getItem(`cds:quadro-view:${bookId}`) || '') as View } catch { return { x: 40, y: 30, k: 0.8 } } })
   const [sel, setSel] = useState<{ kind: 'card' | 'link'; id: string } | null>(null)
   const [linkMode, setLinkMode] = useState<{ from: string | null } | null>(null)
@@ -224,6 +226,9 @@ export function Quadro({ bookId, ownerId, bookTitle, onOpenChar }: P) {
     const k = Math.min(1.2, Math.max(0.25, Math.min(aw / (x1 - x0), ah / (y1 - y0))))
     setView({ k, x: L + (aw - (x1 - x0) * k) / 2 - x0 * k, y: T + (ah - (y1 - y0) * k) / 2 - y0 * k })
   }
+  // primeira visita a este quadro no aparelho: abre mostrando tudo
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (semVista.current && visible.length) { semVista.current = false; fit() } }, [visible.length])
   const doUndo = () => { const prev = undo[undo.length - 1]; if (!prev) return; setUndo((u) => u.slice(0, -1)); setRedo((r) => [...r, cards]); setCards(prev); save({ cards: prev }) }
   const doRedo = () => { const nx = redo[redo.length - 1]; if (!nx) return; setRedo((r) => r.slice(0, -1)); setUndo((u) => [...u, cards]); setCards(nx); save({ cards: nx }) }
   const fullscreen = () => { const el = box.current?.parentElement; if (!document.fullscreenElement) void el?.requestFullscreen?.(); else void document.exitFullscreen() }

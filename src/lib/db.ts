@@ -54,7 +54,10 @@ export interface Book extends Base {
   title: string
   subtitle?: string
   author: string
+  /** Gênero em texto (derivado de `themes` quando houver). */
   genre?: string
+  /** Temas escolhidos, em ordem: o primeiro é o principal. Ver modules/novolivro/temas.tsx. */
+  themes?: string[]
   synopsis?: string
   coverColor: string
   accentColor: string
@@ -131,6 +134,40 @@ export interface Board extends Base {
   legend: LegendKind[]
 }
 
+/** Quadro branco de ideias (Universo › Quadro branco): notas adesivas, texto, formas, fichas, imagens, traços e linhas. */
+export type WbRefTable = 'characters' | 'places' | 'entries' | 'timeline' | 'rules' | 'maps' | 'languages'
+export type WbShape = 'retangulo' | 'arredondado' | 'elipse' | 'triangulo' | 'losango'
+/** Ponta de linha: presa a um item (id) ou solta no quadro (x, y). */
+export interface WbEnd { id?: string; x: number; y: number }
+export interface WbItem {
+  id: string
+  type: 'nota' | 'texto' | 'forma' | 'ficha' | 'imagem' | 'traco' | 'linha'
+  x: number
+  y: number
+  w: number
+  h: number
+  text?: string
+  /** Cor do papel (nota) ou da tinta; 'tinta' acompanha o tema. */
+  color?: string
+  filled?: boolean
+  size?: number
+  shape?: WbShape
+  ref?: { table: WbRefTable; id: string }
+  image?: string
+  /** Traço à mão livre: pontos 0..1 dentro da caixa do item. */
+  pts?: [number, number][]
+  a?: WbEnd
+  b?: WbEnd
+  arrow?: 'fim' | 'ambos' | 'nenhuma'
+  dashed?: boolean
+  curved?: boolean
+}
+export interface Whiteboard extends Base {
+  bookId: string
+  name: string
+  items: WbItem[]
+}
+
 /** Capa aberta do livro (Diagramação › Capa). */
 export type CoverSlot = 'inteira' | 'orelhaEsq' | 'contracapa' | 'lombada' | 'capa' | 'orelhaDir'
 export interface CoverImage { src: string; w: number; h: number; zoom: number; x: number; y: number }
@@ -169,6 +206,39 @@ export interface Language extends Base {
   lexicon?: Record<string, string>
 }
 
+/** Árvores de conteúdo (Universo › Árvores): tecnológicas, mágicas, genealógicas ou livres. */
+export type TreeKind = 'tecnologica' | 'magica' | 'genealogica' | 'livre'
+export interface TreeRef { type: 'char' | 'place' | 'rule'; id: string }
+export interface TreeNode {
+  id: string
+  /** Item de cima. Nulo = raiz. */
+  parentId: string | null
+  title: string
+  text?: string
+  /** Época, custo, nascimento e morte… conforme o tipo da árvore. */
+  tag?: string
+  image?: string | null
+  color?: string
+  /** Ficha ligada: nome, imagem e descrição passam a vir dela. */
+  ref?: TreeRef | null
+  collapsed?: boolean
+  /** Genealógica: este item é o par (cônjuge) de outro. */
+  mateOf?: string | null
+  /** Genealógica: com qual par do item de cima esta filha ou filho nasceu. */
+  coParent?: string | null
+  /** Pré-requisitos extras, além do item de cima (linhas tracejadas). */
+  also?: string[]
+}
+export interface ContentTree extends Base {
+  bookId: string
+  name: string
+  kind: TreeKind
+  dir: 'v' | 'h'
+  view: 'cartoes' | 'blocos' | 'lista'
+  /** A ordem do array é a ordem entre irmãos. */
+  nodes: TreeNode[]
+}
+
 export interface Relation extends Base {
   bookId: string
   fromId: string
@@ -183,14 +253,58 @@ export interface Place extends Base {
   kind?: string
   description?: string
   image?: string | null
+  /** Outros nomes do lugar (o Manuscrito reconhece todos no texto). */
+  aliases?: string[]
+}
+
+/** Ficha do mundo que não é personagem nem local: objeto, criatura, povo, divindade, linhagem… */
+export interface Entry extends Base {
+  bookId: string
+  name: string
+  kind: string
+  description?: string
+  image?: string | null
+  aliases?: string[]
 }
 
 export interface TimelineEvent extends Base {
   bookId: string
   title: string
+  /** Data por extenso, como aparece na tela ("Ano 312 da Era das Cinzas"). */
   when: string
   order: number
   description?: string
+  /** Linha do tempo a que pertence. Vazio = a primeira linha do livro. */
+  lineId?: string | null
+  /** Data no calendário da história. Sem `start`, o acontecimento fica em "Sem data". */
+  start?: StoryDate | null
+  end?: StoryDate | null
+  icon?: string
+  color?: string
+  charIds?: string[]
+  placeIds?: string[]
+  chapterId?: string | null
+}
+
+/** Data na história: só o ano é obrigatório (pode ser negativo). */
+export interface StoryDate { y: number; m?: number; d?: number }
+
+export interface Era {
+  id: string
+  name: string
+  color: string
+  start: number
+  /** Último ano da era. Vazio = ainda em curso. */
+  end?: number | null
+  description?: string
+}
+
+/** Uma linha do tempo do livro (a do mundo, a de uma guerra, a de uma família…), dividida em eras. */
+export interface TimelineLine extends Base {
+  bookId: string
+  name: string
+  order: number
+  eras: Era[]
 }
 
 export interface MapPin {
@@ -201,11 +315,33 @@ export interface MapPin {
   placeId?: string | null
 }
 
+/** Marca do mapa interativo. Pontos em fração da largura e da altura do mapa (0..1). */
+export type MapMarkKind = 'ponto' | 'texto' | 'linha' | 'area' | 'circulo'
+export interface MapMark {
+  id: string
+  kind: MapMarkKind
+  pts: [number, number][]
+  /** Raio do círculo, em fração da largura do mapa. */
+  r?: number
+  icon?: string
+  color: string
+  title: string
+  note?: string
+  /** Ficha ou outro mapa que a marca abre. */
+  link?: { type: 'place' | 'char' | 'map'; id: string } | null
+  dashed?: boolean
+  size?: number
+  /** Mostrar o nome ao lado do marcador. */
+  label?: boolean
+}
+
 export interface WorldMap extends Base {
   bookId: string
   name: string
   image: string
   pins: MapPin[]
+  /** Marcas do mapa interativo (os `pins` antigos são lidos como marcadores enquanto não houver marcas). */
+  marks?: MapMark[]
 }
 
 export interface WorldRule extends Base {
@@ -298,6 +434,10 @@ class CaixaDB extends Dexie {
   boards!: Table<Board, string>
   languages!: Table<Language, string>
   covers!: Table<Cover, string>
+  entries!: Table<Entry, string>
+  timelines!: Table<TimelineLine, string>
+  trees!: Table<ContentTree, string>
+  whiteboards!: Table<Whiteboard, string>
 
   constructor() {
     super('caixa-dos-sonhos')
@@ -321,6 +461,10 @@ class CaixaDB extends Dexie {
     })
     this.version(2).stores({ boards: 'id, bookId, ownerId', languages: 'id, bookId, ownerId' })
     this.version(3).stores({ covers: 'id, bookId, ownerId' })
+    this.version(6).stores({ entries: 'id, bookId, ownerId' })
+    this.version(7).stores({ timelines: 'id, bookId, ownerId' })
+    this.version(8).stores({ trees: 'id, bookId, ownerId' })
+    this.version(9).stores({ whiteboards: 'id, bookId, ownerId' })
   }
 }
 
@@ -328,7 +472,7 @@ export const db = new CaixaDB()
 
 export type SyncedTable =
   | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
-  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers' | 'entries' | 'timelines' | 'trees' | 'whiteboards'
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

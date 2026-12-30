@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, uid, type Book, type Profile } from '../lib/db'
 import { repos } from '../lib/repository'
 import { hashPassword, verifyPassword } from '../lib/vault'
+import { prepararExemplo } from '../lib/exemplo'
 
 export type Theme = 'claro' | 'escuro' | 'glass'
 export const THEMES: { id: Theme; label: string; sub: string }[] = [
@@ -27,6 +28,8 @@ interface SessionValue {
   signIn: (profileId: string, password: string) => Promise<boolean>
   signInByEmail: (email: string, password: string) => Promise<boolean>
   createProfile: (p: { name: string; password: string; email?: string; mode: Profile['mode'] }) => Promise<Profile>
+  /** Entra no perfil de exemplo (só na prévia). */
+  openExample: () => Promise<void>
   signOut: () => void
   activeChapterId: string | null
   setActiveChapterId: (id: string | null) => void
@@ -123,6 +126,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return p
   }, [startSession])
 
+  const openExample = useCallback(async () => startSession(await prepararExemplo()), [startSession])
+
   const unlock = useCallback(async (password: string) => {
     if (!profile) return false
     const ok = await verifyPassword(password, profile.passHash, profile.salt, profile.iterations)
@@ -156,9 +161,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     profile, books, book, setBookId, theme,
     toggleTheme: () => setTheme((t) => (t === 'escuro' ? 'claro' : t === 'claro' ? 'glass' : 'escuro')),
     setTheme, changePassword, updateProfile,
-    locked, lock: () => setLocked(true), unlock, signIn, signInByEmail, createProfile, signOut,
+    locked, lock: () => setLocked(true), unlock, signIn, signInByEmail, createProfile, openExample, signOut,
     activeChapterId, setActiveChapterId,
-  }), [profile, books, book, setBookId, theme, locked, unlock, signIn, signInByEmail, createProfile, signOut, activeChapterId, changePassword, updateProfile])
+  }), [profile, books, book, setBookId, theme, locked, unlock, signIn, signInByEmail, createProfile, openExample, signOut, activeChapterId, changePassword, updateProfile])
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }

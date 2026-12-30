@@ -8,6 +8,8 @@ import { usePrefs } from '../../lib/prefs'
 import { Field, Pill, Sheet, readImage, timeAgo, useToast } from '../../components/ui'
 import { Cover } from '../../components/Cover'
 import { IconChevron, IconImage, IconPlus, IconPrev, IconNext, IconQuill, IconShelf } from '../../components/icons'
+import { TrocarTemas, useNovoLivro } from '../novolivro/NovoLivro'
+import { Etiquetas, generoDe, temasDoLivro } from '../novolivro/temas'
 import { faiscaDoDia } from './faiscas'
 
 const Book3D = lazy(() => import('./Book3D'))
@@ -41,7 +43,9 @@ function Ring({ pct }: { pct: number }) {
 function hash(s: string) { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h) }
 
 export default function Biblioteca() {
-  const { ownerId, book, books, setBookId, profile } = useWorkspace()
+  const { ownerId, book, books, setBookId } = useWorkspace()
+  const newBook = useNovoLivro()
+  const [trocando, setTrocando] = useState(false)
   const { prefs } = usePrefs()
   const toast = useToast()
   const [edit, setEdit] = useState<Book | null>(null)
@@ -78,17 +82,10 @@ export default function Biblioteca() {
   const pct = Math.min(100, (words / Math.max(1, book.wordGoal)) * 100)
   const f = faiscaDoDia(spark)
 
-  const newBook = async () => {
-    const b = await repos.books.create(ownerId, { title: 'Novo livro', author: profile.penName || profile.name, coverColor: '#24324a', accentColor: '#d6b062', wordGoal: 80000, dailyGoal: 500, synopsis: '' })
-    await repos.chapters.create(ownerId, { bookId: b.id, title: 'Capítulo 1', order: 1, content: '', wordCount: 0 })
-    setBookId(b.id)
-    setEdit(b)
-  }
-
   const save = async () => {
     if (!edit) return
-    const { id, title, subtitle, author, genre, synopsis, coverColor, accentColor, wordGoal, dailyGoal, coverImage, tagline, series } = edit
-    await repos.books.update(id, { title: title.trim() || 'Sem título', subtitle, author, genre, synopsis, coverColor, accentColor, wordGoal: Number(wordGoal) || 1, dailyGoal: Number(dailyGoal) || 1, coverImage: coverImage ?? null, tagline, series })
+    const { id, title, subtitle, author, genre, themes, synopsis, coverColor, accentColor, wordGoal, dailyGoal, coverImage, tagline, series } = edit
+    await repos.books.update(id, { title: title.trim() || 'Sem título', subtitle, author, genre, themes, synopsis, coverColor, accentColor, wordGoal: Number(wordGoal) || 1, dailyGoal: Number(dailyGoal) || 1, coverImage: coverImage ?? null, tagline, series })
     setEdit(null)
     toast('Livro atualizado.')
   }
@@ -131,9 +128,10 @@ export default function Biblioteca() {
             <small className="feat-hint faint">arraste para girar</small>
           </div>
           <div className="feat-info">
-            {(book.series || book.genre) && <small className="eyebrow">{book.series || book.genre}</small>}
+            {book.series && <small className="eyebrow">{book.series}</small>}
             <h2 className="display">{book.title}</h2>
             <p className="faint" style={{ margin: '2px 0 0' }}>{book.author}</p>
+            {temasDoLivro(book).length > 0 && <Etiquetas ids={temasDoLivro(book)} />}
             <p className="serif feat-tag">{book.tagline || <button className="linkish" onClick={() => setEdit(book)}>defina uma frase para o livro</button>}</p>
             <div className="feat-stats">
               <span><b>{words >= 10000 ? `${Math.round(words / 1000)} mil` : words.toLocaleString('pt-BR')}</b><small>palavras</small></span>
@@ -271,7 +269,13 @@ export default function Biblioteca() {
               <Field label="Subtítulo"><input className="input" value={edit.subtitle ?? ''} onChange={(e) => setEdit({ ...edit, subtitle: e.target.value })} /></Field>
               <Field label="Série / saga"><input className="input" value={edit.series ?? ''} onChange={(e) => setEdit({ ...edit, series: e.target.value })} placeholder="Ex.: Crônicas dos 7 · Livro I" /></Field>
               <Field label="Autora / autor"><input className="input" value={edit.author} onChange={(e) => setEdit({ ...edit, author: e.target.value })} /></Field>
-              <Field label="Gênero"><input className="input" value={edit.genre ?? ''} onChange={(e) => setEdit({ ...edit, genre: e.target.value })} placeholder="Fantasia, romance…" /></Field>
+            </div>
+            <div className="field">
+              <span>Temas (o primeiro é o principal)</span>
+              <div className="nl-temas-campo">
+                {temasDoLivro(edit).length > 0 && <Etiquetas ids={temasDoLivro(edit)} />}
+                <Pill type="button" size="small" onClick={() => setTrocando(true)}>{temasDoLivro(edit).length ? 'Trocar temas' : 'Escolher temas'}</Pill>
+              </div>
             </div>
             <Field label="Frase do livro (aparece na Biblioteca)"><input className="input" value={edit.tagline ?? ''} onChange={(e) => setEdit({ ...edit, tagline: e.target.value })} placeholder="Sete destinos. Uma só coroa." /></Field>
             <Field label="Sinopse (aparece na contracapa)"><textarea className="textarea" rows={5} value={edit.synopsis ?? ''} onChange={(e) => setEdit({ ...edit, synopsis: e.target.value })} /></Field>
@@ -293,6 +297,7 @@ export default function Biblioteca() {
           </>
         )}
       </Sheet>
+      {edit && trocando && <TrocarTemas inicial={temasDoLivro(edit)} onClose={() => setTrocando(false)} onSave={(themes) => { setEdit({ ...edit, themes, genre: generoDe(themes) }); setTrocando(false) }} />}
     </>
   )
 }
