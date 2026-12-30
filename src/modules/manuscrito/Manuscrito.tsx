@@ -9,7 +9,7 @@ import { usePrefs } from '../../lib/prefs'
 import { findContradictions, findRepetitions, plainFromHtml, strip, tokenize, topRepeated, type Issue } from '../../lib/guardian'
 import { addAlias, buildEnts, buildMatcher, createFicha, findUnknown, openFicha, type Ent, type Unknown } from '../../lib/mundo'
 import { lemmaKey } from '../../lib/thesaurus'
-import { IconFocus, IconPlus, IconSpark, IconTrash, IconUpload } from '../../components/icons'
+import { IconChevron, IconFocus, IconPlus, IconSpark, IconTrash, IconUpload } from '../../components/icons'
 import { Pill, Portal, useToast } from '../../components/ui'
 import { DEFAULT_LAYOUT, MM, TRIMS } from '../diagramacao/paginate'
 import { Editor, type EditorHandle } from './Editor'
@@ -18,6 +18,10 @@ import { WordPop, type Pop } from './WordPop'
 import { Mencoes } from './Mencoes'
 import { Mundo, type EntCount } from './Mundo'
 import { SidePanel, type PanelTab } from './SidePanel'
+import { BarraTexto, STATUS, statusOf } from './BarraTexto'
+import { Procurar } from './Procurar'
+import { CartaoFicha } from './CartaoFicha'
+import '../../styles/escrita.css'
 import { buildIndex, caretFromPoint, offsetOf, pageStarts, paint, rangeOf, type TextIndex } from './textmap'
 
 type Mark = { kind: 'rep' | 'contra' | 'nome' | 'novo'; start: number; end: number; key?: string; count?: number; issue?: Issue; ents?: Ent[]; name?: string }
@@ -70,6 +74,9 @@ export default function Manuscrito() {
   const [openEnt, setOpenEnt] = useState<string | null>(null)
   const [scanning, setScanning] = useState(false)
   const [pop, setPop] = useState<Pop | null>(null)
+  const [cartao, setCartao] = useState<{ id: string; others: Ent[]; rect: DOMRect; pinned: boolean } | null>(null)
+  const [busca, setBusca] = useState(false)
+  const [textVersion, setTextVersion] = useState(0)
   const [starts, setStarts] = useState<number[]>([])
   const [markers, setMarkers] = useState<{ y: number; n: number }[]>([])
   const [caretPage, setCaretPage] = useState(1)
@@ -85,6 +92,8 @@ export default function Manuscrito() {
   const idxRef = useRef<TextIndex | null>(null)
   const marksRef = useRef<Mark[]>([])
   const jumpRef = useRef<Issue | null>(null)
+  const hoverT = useRef<number | undefined>(undefined)
+  const hoverAt = useRef('')
   const plainCache = useRef(new Map<string, { at: number; text: string }>())
 
   const L = useMemo(() => ({ ...DEFAULT_LAYOUT, ...(book?.layout ?? {}) }), [book?.layout])
@@ -152,6 +161,7 @@ export default function Manuscrito() {
     setScanning(true)
     const idx = buildIndex(el)
     idxRef.current = idx
+    setTextVersion((v) => v + 1)
     setParas(idx.paras.filter((p) => p.end > p.start).length)
     const marks: Mark[] = []
     const texts = chapters.map((ch) => {
@@ -205,7 +215,7 @@ export default function Manuscrito() {
   const computePages = useCallback(() => {
     const el = editor.current?.el
     if (!el || !book || !current) return
-    try { setStarts(pageStarts(book, current.title, el.innerHTML, L)) } catch { /* medição falhou: sem marcas */ }
+    try { setStarts(pageStarts(book, current.title, el.innerHTML, L, current.subtitle)) } catch { /* medição falhou: sem marcas */ }
   }, [book, current, L])
 
   // posição das linhas de página no editor (muda com zoom e texto)
@@ -298,7 +308,7 @@ export default function Manuscrito() {
     if (!r) return
     const rect = r.getBoundingClientRect()
     if (m.kind === 'contra') setPop({ kind: 'contra', issue: m.issue!, rect })
-    else if (m.kind === 'nome') setPop({ kind: 'nome', ent: m.ents![0], others: m.ents!.slice(1), rect })
+    else if (m.kind === 'nome') { window.clearTimeout(hoverT.current); setCartao({ id: m.ents![0].id, others: m.ents!.slice(1), rect, pinned: true }) }
     else if (m.kind === 'novo') setPop({ kind: 'novo', name: m.name!, count: m.count ?? 1, rect })
     else {
       const word = idx.text.slice(m.start, m.end)
@@ -316,6 +326,34 @@ export default function Manuscrito() {
       })
     }
   }
+
+  // pousar o mouse num nome mostra a ficha; escrever, rolar ou sair esconde
+  const closeCartao = useCallback(() => { window.clearTimeout(hoverT.current); hoverAt.current = ''; setCartao(null) }, [])
+  const leaveCartao = () => { window.clearTimeout(hoverT.current); hoverAt.current = ''; hoverT.current = window.setTimeout(() => setCartao((c) => (c?.pinned ? c : null)), 260) }
+  const onPageHover = (e: React.PointerEvent) => {
+    if (e.pointerType !== 'mouse' || cartao?.pinned || pop) return
+    const idx = idxRef.current
+    const c = e.buttons ? null : caretFromPoint(e.clientX, e.clientY)
+    const off = c && idx && editor.current?.el?.contains(c.node) ? offsetOf(idx, c.node, c.offset) : null
+    const m = off === null ? undefined : marksRef.current.find((k) => k.kind === 'nome' && off >= k.start && off <= k.end)
+    const rect = m && [...(rangeOf(idx!, m.start, m.end)?.getClientRects() ?? [])].find((r) => e.clientX >= r.left - 2 && e.clientX <= r.right + 2 && e.clientY >= r.top - 2 && e.clientY <= r.bottom + 2)
+    if (!m || !rect) { if (hoverAt.current) leaveCartao(); return }
+    const key = `${m.start}`
+    if (hoverAt.current === key) return
+    hoverAt.current = key
+    window.clearTimeout(hoverT.current)
+    hoverT.current = window.setTimeout(() => setCartao({ id: m.ents![0].id, others: m.ents!.slice(1), rect, pinned: false }), 420)
+  }
+  useEffect(() => {
+    const hide = (e: Event) => { if ((e.target as HTMLElement | null)?.closest?.('.cf')) return; window.clearTimeout(hoverT.current); hoverAt.current = ''; setCartao((c) => (c && (!c.pinned || e.type === 'scroll') ? null : c)) }
+    window.addEventListener('keydown', hide); window.addEventListener('scroll', hide, { passive: true })
+    return () => { window.clearTimeout(hoverT.current); window.removeEventListener('keydown', hide); window.removeEventListener('scroll', hide) }
+  }, [])
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); setBusca(true) } }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
 
   const openChar = (id: string) => openFicha('personagem', id)
 
@@ -448,9 +486,9 @@ export default function Manuscrito() {
                 <li key={c.id} className={c.id === current?.id ? 'on' : ''}>
                   <button className="ch-btn" onClick={() => switchTo(c.id)}>
                     <span className="ch-n">{i + 1}</span>
-                    <span className="ch-t">{c.title || 'Sem título'}</span>
+                    <span className="ch-t" title={c.title}>{c.title || 'Sem título'}</span>
                     <small className="faint">{(c.id === current?.id && liveWords !== null ? liveWords : c.wordCount).toLocaleString('pt-BR')}</small>
-                    {issues.some((x) => x.chapterId === c.id) && <i className="ch-dot" title="O Guardião viu algo aqui" />}
+                    <i className={`ch-sit ${issues.some((x) => x.chapterId === c.id) ? 'alerta' : ''}`} style={{ background: STATUS[statusOf(c)].color }} title={`${STATUS[statusOf(c)].label}${issues.some((x) => x.chapterId === c.id) ? ' · o Guardião viu algo aqui' : ''}`} />
                   </button>
                   {c.id === current?.id && (
                     <span className="ch-tools">
@@ -472,21 +510,20 @@ export default function Manuscrito() {
       </AnimatePresence>
 
       <section className="ms-stage" ref={stageRef}>
-        <div className="ms-toolbar glass">
-          <Pill size="small" variant="ghost" onClick={() => setSide((v) => !v)} aria-pressed={side}>Capítulos</Pill>
-          <Pill size="small" variant="ghost" onClick={() => setFocus((f) => !f)} title="Modo foco (Esc sai)" aria-pressed={focus}><IconFocus width={16} /> {focus ? 'Sair do foco' : 'Foco'}</Pill>
-          <span className="row" style={{ gap: 2 }}>
-            <Pill size="small" variant="ghost" className="icon" onClick={() => setZ(z - 0.1)} aria-label="Diminuir zoom">A−</Pill>
-            <button className="zoom-n" onClick={() => { setZoom(0); ls.set('cds:ms-zoom', '0') }} title="Ajustar à tela">{Math.round(z * 100)}%</button>
-            <Pill size="small" variant="ghost" className="icon" onClick={() => setZ(z + 0.1)} aria-label="Aumentar zoom">A+</Pill>
-          </span>
-          <Pill size="small" variant="ghost" onClick={() => setAssist({ open: true, mode: 'revisao', range })}><IconSpark width={16} /> Assistente</Pill>
-          <Pill size="small" variant="ghost" onClick={togglePanel} aria-pressed={panel}>Painel{issues.length ? <i className="badge">{issues.length}</i> : null}</Pill>
-          <span className="faint ms-saved" aria-live="polite">{saved === 'salvo' ? 'Salvo' : 'Salvando…'}</span>
+        <div className="ms-barra">
+          <div className="ms-toolbar glass" role="toolbar" aria-label="Ferramentas do texto">
+            <button className={`bt ${side ? 'on' : ''}`} onClick={() => setSide((v) => !v)} aria-pressed={side} title="Capítulos" aria-label="Capítulos"><IconChevron width={16} style={{ transform: side ? 'rotate(180deg)' : undefined }} /></button>
+            {current && <BarraTexto key={current.id} editor={editor} book={book} chapter={current} layout={L} onSearch={() => setBusca((b) => !b)} searching={busca} />}
+            <span className="bt-sep" />
+            <button className={`bt ${focus ? 'on' : ''}`} onClick={() => setFocus((f) => !f)} title="Modo foco (Esc sai)" aria-label={focus ? 'Sair do foco' : 'Foco'} aria-pressed={focus}><IconFocus width={17} /></button>
+            <button className="bt" onClick={() => setAssist({ open: true, mode: 'revisao', range })} title="Assistente" aria-label="Assistente"><IconSpark width={17} /></button>
+            <button className={`bt ${panel ? 'on' : ''}`} onClick={togglePanel} aria-pressed={panel} title="Painel do capítulo" aria-label="Painel do capítulo"><IconPainel />{issues.length ? <i className="badge">{issues.length}</i> : null}</button>
+          </div>
+          {busca && current && <Procurar el={editor.current?.el ?? null} version={textVersion} chapters={chapters} currentId={current.id} onChapter={(id) => void switchTo(id)} onClose={() => setBusca(false)} />}
         </div>
 
         {current && (
-          <motion.article key={current.id} className="page print-page" style={pageStyle} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }} onClick={onPageClick}>
+          <motion.article key={current.id} className="page print-page" style={pageStyle} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }} onClick={onPageClick} onPointerMove={onPageHover} onPointerLeave={() => { if (hoverAt.current) leaveCartao() }}>
             <div className={`page-body ${L.dropCap ? 'dropcap' : ''}`} style={bodyStyle} ref={bodyRef}>
               <div className="ms-open">
                 {L.chapterOrnament && <small>{chapterIndex + 1}</small>}
@@ -497,6 +534,7 @@ export default function Manuscrito() {
                   onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== current.title) void repos.chapters.update(current.id, { title: v }) }}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); editor.current?.el?.focus() } }}
                 />
+                <Subtitulo key={`s${current.id}`} chapter={current} />
                 {L.chapterOrnament && <i>❦</i>}
               </div>
               <Editor
@@ -526,30 +564,41 @@ export default function Manuscrito() {
 
         <footer className="ms-status glass">
           <span><b>{chWords.toLocaleString('pt-BR')}</b> palavras</span>
-          <span><b>{paras}</b> parágrafos</span>
+          <span className="opc"><b>{paras}</b> parágrafos</span>
           <span>pág. <b>{Math.min(caretPage, totalPages)}</b> / {totalPages}</span>
-          <span><b>{Math.max(1, Math.round(chWords / 200))}</b> min de leitura</span>
-          <span className="ms-goal" title="Meta de hoje"><b>{Math.max(0, todayWords)}</b> / {book.dailyGoal}<span className="bar"><i style={{ width: `${Math.max(0, goalPct)}%` }} /></span></span>
-          <button className="ms-guard" onClick={() => { setPanel(true); setPanelTab('guardiao') }} title="Olhos do Guardião">👁 {hereIssues ? `${hereIssues} aqui` : 'tudo certo'}</button>
-          <span className="faint">{trim.label.split(' (')[0]} · {L.font} {L.fontSize}pt</span>
+          <span className="opc"><b>{Math.max(1, Math.round(chWords / 200))}</b> min de leitura</span>
+          <span className="ms-goal" title="Meta de hoje"><span><b>{Math.max(0, todayWords)}</b> / {book.dailyGoal}</span><span className="bar"><i style={{ width: `${Math.max(0, goalPct)}%` }} /></span></span>
+          <span className="ms-zoom">
+            <button className="bt" onClick={() => setZ(z - 0.1)} aria-label="Diminuir a página">−</button>
+            <button className="zoom-n" onClick={() => { setZoom(0); ls.set('cds:ms-zoom', '0') }} title={`Ajustar à tela. Página de ${trim.label.split(' (')[0]}`}>{Math.round(z * 100)}%</button>
+            <button className="bt" onClick={() => setZ(z + 0.1)} aria-label="Aumentar a página">+</button>
+          </span>
+          <button className={`ms-guard ${hereIssues ? 'tem' : ''}`} onClick={() => { setPanel(true); setPanelTab('guardiao') }} title="Olhos do Guardião">{hereIssues ? `Guardião: ${hereIssues}` : 'Guardião'}</button>
+          <span className="faint ms-saved" aria-live="polite">{saved === 'salvo' ? 'Salvo' : 'Salvando…'}</span>
         </footer>
       </section>
 
       <AnimatePresence initial={false}>
         {panel && current && (
           <motion.div className={`ms-panel-wrap ${panelTab === 'mundo' && openEnt ? 'mundo-aberto' : ''}`} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }}>
-            <SidePanel tab={panelTab} setTab={setPanelTab} chapter={current} chapters={chapters} issues={issues} repeated={repeated} scanning={scanning}
+            <SidePanel tab={panelTab} setTab={setPanelTab} book={book} chapter={current} chapters={chapters} issues={issues} repeated={repeated} scanning={scanning}
               onSee={seeIssue} onDismiss={(id) => saveGuard({ issues: [...guard.issues, id] })} onShowWord={showWord} onClose={togglePanel}
               mundo={<Mundo ents={ents} counts={counts} unknown={unknown} openId={openEnt} setOpenId={setOpenEnt} onCreate={(k, n) => void newFicha(k, n)} onIgnore={ignoreName} onShow={showMentions} />} />
           </motion.div>
         )}
       </AnimatePresence>
 
+      {cartao && ents.some((e) => e.id === cartao.id) && (
+        <CartaoFicha key={cartao.id} ent={ents.find((e) => e.id === cartao.id)!} others={cartao.others} rect={cartao.rect} count={counts.get(cartao.id)} pinned={cartao.pinned}
+          onPin={() => setCartao((c) => c && { ...c, pinned: true })} onEnter={() => window.clearTimeout(hoverT.current)} onLeave={leaveCartao} onClose={closeCartao}
+          onOpen={(e) => openFicha(e.type, e.id)} onPeek={(e) => { peek(e.id); closeCartao() }} onOther={(e) => setCartao((c) => c && { ...c, id: e.id, others: [], pinned: true })} />
+      )}
+
       {pop && (
         <WordPop pop={pop} onClose={() => setPop(null)}
           onIgnoreWord={(k) => saveGuard({ words: [...guard.words, k] })}
           onDismissIssue={(id) => saveGuard({ issues: [...guard.issues, id] })}
-          onOpenChar={openChar} onOpenEnt={(e) => openFicha(e.type, e.id)} onPeek={(e) => peek(e.id)}
+          onOpenChar={openChar}
           ents={ents} onCreate={(k, n) => void newFicha(k, n)} onAlias={(e, n) => void joinName(e, n)} onIgnoreName={ignoreName} />
       )}
 
@@ -567,3 +616,16 @@ export default function Manuscrito() {
   )
 }
 
+
+const IconPainel = () => <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M14.5 4.5v15M17 9h1M17 12h1" strokeLinecap="round" /></svg>
+
+/** Subtítulo do capítulo: um botão discreto enquanto não existe, um campo depois. Sai na impressão e no e-book. */
+function Subtitulo({ chapter }: { chapter: Chapter }) {
+  const [on, setOn] = useState(!!chapter.subtitle)
+  if (!on) return <button className="ms-sub-novo" onClick={() => setOn(true)}>+ Subtítulo</button>
+  return (
+    <input className="ms-sub" autoFocus={!chapter.subtitle} defaultValue={chapter.subtitle ?? ''} placeholder="Subtítulo" aria-label="Subtítulo do capítulo"
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+      onBlur={(e) => { const v = e.target.value.trim(); if (v !== (chapter.subtitle ?? '')) void repos.chapters.update(chapter.id, { subtitle: v }); if (!v) setOn(false) }} />
+  )
+}

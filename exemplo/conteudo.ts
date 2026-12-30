@@ -193,6 +193,31 @@ export async function montar(sons: { nome: string; b64: string; cap: string }[])
     no('c0', null, 'Isaura', 'Rainha', '', { ref: { type: 'char', id: 'isaura' } }), no('c1', 'c0', 'Cássia', 'General', '', { ref: { type: 'char', id: 'cassia' } }), no('c2', 'c0', 'Conselho do Óleo', 'Nove cadeiras, cinco vazias'), no('c3', 'c1', 'Velas Cinzentas', 'Frota do rio'), no('c4', 'c1', 'Guarda da Torre', 'Doze soldados'),
   ] })
 
+  // ---------- Enredo: quadros de cards e fios ----------
+  const evDe = (t: string) => `ev${evs.findIndex((e) => e.t === t)}`
+  const legenda = [{ name: 'Causa', color: '#d6a545' }, { name: 'Consequência', color: '#6f9ae0' }, { name: 'Conflito', color: '#dc5360' }, { name: 'Revelação', color: '#a17bd8' }, { name: 'Ao mesmo tempo', color: '#58b08a', dashed: true }]
+  const liga = (id: string, from: string, to: string, kind = 'Causa', note = '') => ({ id, from, to, kind, note })
+  await put('plots', 'enredo-principal', 12, { bookId: LIVRO, name: 'Enredo principal', order: 1, legend: legenda, cards: [
+    { id: 'e1', type: 'ficha', x: 0, y: 0, ref: { table: 'characters', id: 'ilara' }, text: 'Guarda a última lanterna. Não quer descer da torre.' },
+    { id: 'e2', type: 'card', x: 330, y: 40, title: 'Dário desaparece', text: 'Deixa meio mapa no travesseiro e a frase “Ormund não caiu”.', color: '#dc5360', eventId: evDe('Dário desaparece') },
+    { id: 'e3', type: 'card', x: 690, y: 40, title: 'Encontro com Tomé', text: 'Ele cobra o dobro. Ela paga com uma verdade.', color: '#58b08a', eventId: evDe('Encontro com Tomé') },
+    { id: 'e4', type: 'ficha', x: 1050, y: -20, ref: { table: 'characters', id: 'tome' }, text: 'Promete só levar até o pântano.' },
+    { id: 'e5', type: 'card', x: 690, y: 300, title: 'Os corvos falam', text: 'Bento volta dos mortos, com o joelho ruim.', color: '#a17bd8', eventId: evDe('Os corvos falam') },
+    { id: 'e6', type: 'card', x: 330, y: 330, title: 'Travessia do pântano', text: 'Contar até sete. Tomé fica, mesmo sem ser pago.', color: '#6f9ae0', eventId: evDe('Travessia do pântano') },
+    { id: 'e7', type: 'card', x: 330, y: 590, title: 'A sala redonda', text: 'Dário está vivo, ao lado da Brasa Primeira. A cidade se deitou sobre o fogo de propósito.', color: '#dc5360', eventId: evDe('A sala redonda') },
+    { id: 'e8', type: 'card', x: 720, y: 610, title: 'O preço', text: 'Acender tudo custa uma lembrança grande. Qual?', color: '#d6a545' },
+    { id: 'e9', type: 'ficha', x: 1070, y: 380, ref: { table: 'characters', id: 'isaura' }, text: 'Leu os diários e não contou a ninguém.' },
+    { id: 'e10', type: 'text', x: 0, y: 420, text: 'Lembrar: a chama só cresce com verdade. Nenhuma cena de luz sem confissão.' },
+  ], links: [
+    liga('f1', 'e1', 'e2', 'Conflito'), liga('f2', 'e2', 'e3', 'Causa', 'precisa de um barco'), liga('f3', 'e4', 'e3', 'Conflito'), liga('f4', 'e3', 'e5'), liga('f5', 'e5', 'e6', 'Consequência'), liga('f6', 'e6', 'e7'), liga('f7', 'e7', 'e8', 'Revelação', 'a cidade escolheu'), liga('f8', 'e9', 'e8', 'Ao mesmo tempo'),
+  ] }, 1)
+  await put('plots', 'enredo-coroa', 6, { bookId: LIVRO, name: 'O segredo da coroa', order: 2, legend: legenda, cards: [
+    { id: 'c1', type: 'card', x: 0, y: 0, title: 'Lei da Chama', text: 'Toda chama passa a pertencer à coroa.', color: '#d6a545', eventId: evDe('Lei da Chama') },
+    { id: 'c2', type: 'card', x: 340, y: 0, title: 'As lanternas se apagam', text: 'Só a de Ventoalto resiste.', color: '#9a8c78', eventId: evDe('As lanternas se apagam') },
+    { id: 'c3', type: 'card', x: 680, y: 0, title: 'Isaura lê os diários', text: 'Descobre o que há debaixo de Ormund.', color: '#a17bd8', eventId: evDe('Isaura lê os diários de Ormund') },
+    { id: 'c4', type: 'ficha', x: 700, y: 230, ref: { table: 'characters', id: 'cassia' }, text: 'Recebe a ordem de impedir Ilara.' },
+  ], links: [liga('g1', 'c1', 'c2'), liga('g2', 'c2', 'c3', 'Consequência'), liga('g3', 'c3', 'c4', 'Conflito')] }, 3)
+
   // ---------- Quadros brancos ----------
   const nota = (id: string, x: number, y: number, text: string, color: string, h = 160): WbItem => ({ id, type: 'nota', x, y, w: 190, h, text, color, size: 17 })
   const fio = (id: string, a: string, b: string, text = '', extra: Partial<WbItem> = {}): WbItem => ({ id, type: 'linha', x: 0, y: 0, w: 0, h: 0, a: { id: a, x: 0, y: 0 }, b: { id: b, x: 0, y: 0 }, arrow: 'fim', color: 'tinta', text, ...extra })

@@ -19,10 +19,12 @@ export const FONTS = ['EB Garamond', 'Cormorant Garamond', 'Georgia', 'Cinzel']
 export const MM = 96 / 25.4 // px por mm em 96 dpi
 
 export interface Page {
-  kind: 'title' | 'blank' | 'body' | 'copyright'
+  kind: 'title' | 'blank' | 'body' | 'copyright' | 'plate'
   html: string
   chapterTitle?: string
   opening?: boolean
+  /** Capítulo a que a página pertence. */
+  chapterId?: string
   n: number
 }
 
@@ -40,6 +42,9 @@ ${scope} .bp-body p.quebra::before{font-size:${s.fontSize}pt}
 ${scope} .bp-open{text-align:center;padding-top:22%;margin-bottom:2.2em}
 ${scope} .bp-open small{display:block;font-family:Cinzel,serif;letter-spacing:.2em;font-size:.72em;color:#7a5a2a;margin-bottom:.6em}
 ${scope} .bp-open h2{font-family:Cinzel,serif;font-weight:500;font-size:1.65em;line-height:1.2;margin:0}
+${scope} .bp-open em{display:block;font-size:1.05em;margin-top:.5em}
+${scope} .bp-body p.corta{text-align-last:justify}
+${scope} .bp-plate{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
 ${scope} .bp-open i{display:block;color:#7a5a2a;margin-top:.5em;font-style:normal}
 ${scope} .bp-body .drop::first-letter{float:left;font-family:Cinzel,serif;font-size:3.3em;line-height:.85;padding:.06em .08em 0 0;color:#6e1118}
 ${scope} .bp-head,${scope} .bp-foot{position:absolute;left:0;right:0;font-size:.72em;letter-spacing:.12em;color:#6a5640;font-family:Cinzel,serif;text-transform:uppercase}
@@ -48,6 +53,34 @@ ${scope} .bp-title h1{font-family:Cinzel,serif;font-weight:500;font-size:2.1em;l
 ${scope} .bp-title p{margin:0;font-style:italic}
 ${scope} .bp-title b{font-family:Cinzel,serif;font-weight:500;letter-spacing:.15em;font-size:.85em;margin-top:2.4em}
 `
+}
+
+/** Recorta um parágrafo por palavras, mantendo a formatação de cada pedaço. */
+function cutter(src: HTMLElement) {
+  const nodes: { node: Text; start: number }[] = []
+  let text = ''
+  const walk = document.createTreeWalker(src, NodeFilter.SHOW_TEXT)
+  for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) { nodes.push({ node: n, start: text.length }); text += n.data }
+  const words = [...text.matchAll(/\S+/g)].map((m) => [m.index, m.index + m[0].length] as const)
+  const place = (off: number, end: boolean) => {
+    let i = nodes.length - 1
+    while (i > 0 && (end ? nodes[i].start >= off : nodes[i].start > off)) i--
+    return { node: nodes[i].node, offset: off - nodes[i].start }
+  }
+  return {
+    count: words.length,
+    slice(a: number, b: number): Node {
+      const r = document.createRange()
+      const s = place(words[a][0], false), e = place(words[b - 1][1], true)
+      r.setStart(s.node, s.offset); r.setEnd(e.node, e.offset)
+      let out: Node = r.cloneContents()
+      // trecho inteiro dentro de um itálico: o recorte não traz a marca, então ela é refeita
+      let up: Node | null = r.commonAncestorContainer
+      if (up.nodeType === Node.TEXT_NODE) up = up.parentNode
+      for (; up && up !== src; up = up.parentNode) { const w = up.cloneNode(false); w.appendChild(out); out = w }
+      return out
+    },
+  }
 }
 
 /**
@@ -80,33 +113,38 @@ export function paginate(book: Book, chapters: Chapter[], s: LayoutSettings, max
 
     chapters.forEach((ch, ci) => {
       if (pages.length >= maxPages) return
+      if (ch.plate) {
+        // a ilustração ocupa a página par, de frente para a abertura do capítulo
+        if (pages.length % 2 === 0) push({ kind: 'blank', html: '' })
+        push({ kind: 'plate', html: `<img class="bp-plate" src="${escapeHtml(ch.plate)}" alt="">`, chapterTitle: ch.title, chapterId: ch.id })
+      }
       if (pages.length % 2 === 1) push({ kind: 'blank', html: '' })
       const doc = new DOMParser().parseFromString(`<div>${ch.content}</div>`, 'text/html')
       const paras = [...doc.body.firstElementChild!.querySelectorAll('p')].filter((p) => (p.textContent ?? '').trim())
-      const opening = `<div class="bp-open">${s.chapterOrnament ? `<small>${ci + 1}</small>` : ''}<h2>${escapeHtml(ch.title)}</h2>${s.chapterOrnament ? '<i>❦</i>' : ''}</div>`
+      const opening = `<div class="bp-open">${s.chapterOrnament ? `<small>${ci + 1}</small>` : ''}<h2>${escapeHtml(ch.title)}</h2>${ch.subtitle ? `<em>${escapeHtml(ch.subtitle)}</em>` : ''}${s.chapterOrnament ? '<i>❦</i>' : ''}</div>`
       body.innerHTML = opening
       let isOpening = true
       let first = true
 
       const flushPage = () => {
-        push({ kind: 'body', html: body.innerHTML, chapterTitle: ch.title, opening: isOpening })
+        push({ kind: 'body', html: body.innerHTML, chapterTitle: ch.title, chapterId: ch.id, opening: isOpening })
         isOpening = false
         body.innerHTML = ''
       }
 
-      /** Distribui as palavras de um parágrafo pelas páginas, quebrando onde for preciso. */
-      const spill = (words: string[], cls: string) => {
-        let rest = words
-        let started = false
-        while (rest.length && pages.length < maxPages) {
+      /** Distribui um parágrafo pelas páginas, quebrando entre palavras sem perder itálico e negrito. */
+      const spill = (src: HTMLElement, cls: string) => {
+        const cut = cutter(src)
+        let at = 0
+        while (at < cut.count && pages.length < maxPages) {
           const q = document.createElement('p')
-          const c = started ? 'cont' : cls
+          const c = at ? 'cont' : cls
           if (c) q.className = c
           body.appendChild(q)
-          let a = 0, b = rest.length
+          let a = 0, b = cut.count - at
           while (a < b) {
             const m = Math.ceil((a + b) / 2)
-            q.textContent = rest.slice(0, m).join(' ')
+            q.replaceChildren(cut.slice(at, at + m))
             if (fits()) a = m; else b = m - 1
           }
           if (a === 0) {
@@ -115,10 +153,9 @@ export function paginate(book: Book, chapters: Chapter[], s: LayoutSettings, max
             else { flushPage(); continue }
             body.appendChild(q)
           }
-          q.textContent = rest.slice(0, a).join(' ')
-          rest = rest.slice(a)
-          started = true
-          if (rest.length) flushPage()
+          q.replaceChildren(cut.slice(at, at + a))
+          at += a
+          if (at < cut.count) { q.classList.add('corta'); flushPage() }
         }
       }
 
@@ -132,7 +169,7 @@ export function paginate(book: Book, chapters: Chapter[], s: LayoutSettings, max
         body.appendChild(p)
         if (fits()) continue
         p.remove()
-        spill((src.textContent ?? '').split(/\s+/).filter(Boolean), p.className)
+        spill(p, p.className)
       }
       if (body.innerHTML || isOpening) flushPage()
     })
@@ -149,7 +186,7 @@ export function pageInner(pg: Page, book: Book, s: LayoutSettings): string {
   const inner = s.marginInner * MM, outer = s.marginOuter * MM
   const left = recto ? inner : outer
   const bodyStyle = `left:${left}px;top:${s.marginTop * MM}px;width:${(trim.w - s.marginInner - s.marginOuter) * MM}px;height:${(trim.h - s.marginTop - s.marginBottom) * MM}px`
-  if (pg.kind === 'title') return pg.html
+  if (pg.kind === 'title' || pg.kind === 'plate') return pg.html
   if (pg.kind !== 'body') return ''
   let head = ''
   if (s.header !== 'none' && !pg.opening) {
