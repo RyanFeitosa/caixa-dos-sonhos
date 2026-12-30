@@ -1,135 +1,151 @@
 import { motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useWorkspace } from '../../auth/session'
 import { repos } from '../../lib/repository'
-import type { Character } from '../../lib/db'
-import { Empty, Field, ModuleHead, Pill, Sheet, Tabs, readImage, useToast } from '../../components/ui'
-import { IconPlus } from '../../components/icons'
-import { RelationsGraph } from './RelationsGraph'
+import { Empty, ModuleHead, Tabs } from '../../components/ui'
 import { Places, Rules, Timeline } from './World'
 import { Maps } from './Maps'
+import { Quadro } from './Quadro'
+import { Ficha } from './Ficha'
+import { Enciclopedia, Glance, NO_GROUP, UNCITED } from './Enciclopedia'
+import { chapterTexts, citations } from './citations'
 const Cartografia = lazy(() => import('../mapas/Mapas'))
+const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
 
-type Tab = 'personagens' | 'relacoes' | 'locais' | 'tempo' | 'mapas' | 'regras'
+type Tab = 'personagens' | 'grupos' | 'locais' | 'linguas' | 'relacoes' | 'tempo' | 'mapas' | 'regras'
+const TAB_KEY = 'cds:uni-aba'
 
-const FIELDS: { k: keyof Character; label: string; rows: number }[] = [
-  { k: 'bio', label: 'Biografia', rows: 5 },
-  { k: 'desires', label: 'Desejos', rows: 3 },
-  { k: 'fears', label: 'Medos', rows: 3 },
-  { k: 'traumas', label: 'Traumas', rows: 3 },
-  { k: 'lore', label: 'Lore individual (origem, linhagem, poderes, segredos)', rows: 5 },
-]
+export default function Universo() {
+  const { book, ownerId, setActiveChapterId } = useWorkspace()
+  const bookId = book?.id ?? ''
+  const [tab, setTabRaw] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'personagens')
+  const [ficha, setFicha] = useState<string | null>(null)
+  const [filter, setFilter] = useState('')
+  const setTab = (t: Tab) => { setTabRaw(t); setFicha(null); try { localStorage.setItem(TAB_KEY, t) } catch { /* */ } }
 
-const ATTRS = [
-  { k: 'idade', label: 'Idade', ph: '17 anos' }, { k: 'especie', label: 'Espécie / raça', ph: 'Humana, élfica…' },
-  { k: 'pronome', label: 'Ele ou ela', ph: 'ela' }, { k: 'olhos', label: 'Olhos', ph: 'vermelhos' },
-  { k: 'cabelo', label: 'Cabelo', ph: 'negro, cacheado' }, { k: 'pele', label: 'Pele', ph: 'negra' },
-]
+  const chars = useLiveQuery(() => repos.characters.listByBook(bookId), [bookId])
+  const chapters = useLiveQuery(() => repos.chapters.listByBook(bookId), [bookId])
+  const nPlaces = useLiveQuery(() => repos.places.listByBook(bookId).then((x) => x.length), [bookId])
+  const nLangs = useLiveQuery(() => repos.languages.listByBook(bookId).then((x) => x.length), [bookId])
+  const rels = useLiveQuery(() => repos.relations.listByBook(bookId), [bookId])
+  const nEvents = useLiveQuery(() => repos.timeline.listByBook(bookId).then((x) => x.length), [bookId])
+  const nMaps = useLiveQuery(() => repos.maps.listByBook(bookId).then((x) => x.length), [bookId])
+  const nRules = useLiveQuery(() => repos.rules.listByBook(bookId).then((x) => x.length), [bookId])
 
-function Characters({ bookId, ownerId }: { bookId: string; ownerId: string }) {
-  const toast = useToast()
-  const list = useLiveQuery(() => repos.characters.listByBook(bookId), [bookId])
-  const [edit, setEdit] = useState<Character | null>(null)
   // vindo do Manuscrito ("Abrir ficha"): abre direto a personagem
   useEffect(() => {
-    if (!list) return
+    if (!chars) return
     let id: string | null = null
     try { id = sessionStorage.getItem('cds:abrir-ficha'); sessionStorage.removeItem('cds:abrir-ficha') } catch { /* */ }
-    const c = id ? list.find((x) => x.id === id) : null
-    if (c) setEdit(c)
-  }, [list])
-  if (!list) return null
+    if (id && chars.some((c) => c.id === id)) { setTabRaw('personagens'); setFicha(id) }
+  }, [chars])
+  useEffect(() => { window.scrollTo({ top: 0 }) }, [ficha, tab])
 
-  const add = async () => {
-    const c = await repos.characters.create(ownerId, { bookId, name: 'Nova personagem', role: '', color: '#9b1c24', gx: 0.3 + Math.random() * 0.4, gy: 0.3 + Math.random() * 0.4 })
-    setEdit(c)
+  // texto dos capítulos só é recalculado quando eles mudam
+  const texts = useMemo(() => chapterTexts(chapters ?? []), [chapters])
+  const cites = useMemo(() => citations(chars ?? [], texts), [chars, texts])
+  const ordered = useMemo(() => [...(chars ?? [])].sort((a, b) => (a.group || NO_GROUP).localeCompare(b.group || NO_GROUP, 'pt') || (a.order ?? a.createdAt) - (b.order ?? b.createdAt)), [chars])
+  const groups = useMemo(() => [...new Set((chars ?? []).map((c) => c.group).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b, 'pt')), [chars])
+
+  if (!book || !chars || !rels) return null
+
+  const add = async (group = filter && filter !== UNCITED && filter !== NO_GROUP ? filter : '') => {
+    const c = await repos.characters.create(ownerId, { bookId, name: 'Nova personagem', role: '', color: '#9b1c24', group, order: Date.now() })
+    setTabRaw('personagens'); setFicha(c.id)
   }
-  const save = async () => {
-    if (!edit) return
-    const { id, name, role, portrait, bio, traumas, desires, fears, lore, color, aliases, attrs } = edit
-    await repos.characters.update(id, { name: name.trim() || 'Sem nome', role, portrait, bio, traumas, desires, fears, lore, color, aliases: (aliases ?? []).map((a) => a.trim()).filter(Boolean), attrs })
-    setEdit(null)
-  }
-  const remove = async () => { if (edit) { await repos.characters.remove(edit.id); toast(`${edit.name} saiu do elenco.`); setEdit(null) } }
+  const openChapter = (id: string) => { setActiveChapterId(id); location.hash = 'manuscrito' }
+  const cur = ficha ? chars.find((c) => c.id === ficha) : undefined
+
+  const NAV: { id: Tab; label: string; n?: number; sec?: string }[] = [
+    { id: 'personagens', label: 'Personagens', n: chars.length, sec: 'Enciclopédia' },
+    { id: 'grupos', label: 'Grupos', n: groups.length },
+    { id: 'locais', label: 'Locais', n: nPlaces },
+    { id: 'linguas', label: 'Línguas', n: nLangs },
+    { id: 'relacoes', label: 'Relações', n: rels.length, sec: 'Mundo' },
+    { id: 'tempo', label: 'Linha do tempo', n: nEvents },
+    { id: 'mapas', label: 'Mapas', n: nMaps },
+    { id: 'regras', label: 'Época e regras', n: nRules },
+  ]
+  const uncited = chars.filter((c) => !cites.get(c.id)?.chapters).length
+  const glanceCounts = [{ label: 'personagens', n: chars.length }, { label: 'grupos', n: groups.length }, { label: 'locais', n: nPlaces ?? 0 }, { label: 'ligações', n: rels.length }]
 
   return (
     <>
-      <div className="spread" style={{ marginBottom: 16 }}>
-        <p className="muted" style={{ margin: 0 }}>{list.length} personagem(ns)</p>
-        <Pill variant="primary" size="small" onClick={add}><IconPlus width={16} /> Personagem</Pill>
-      </div>
-      {list.length === 0 ? <Empty title="Seu elenco está vazio" action={<Pill onClick={add}>Criar a primeira ficha</Pill>} /> : (
-        <div className="cards">
-          {list.map((c, i) => (
-            <motion.button key={c.id} className="card glass char-card" onClick={() => setEdit(c)} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
-              <div className="portrait" style={{ background: c.portrait ? undefined : `linear-gradient(135deg, ${c.color ?? '#9b1c24'}, #0008)` }}>
-                {c.portrait ? <img src={c.portrait} alt="" /> : <span className="display">{c.name.slice(0, 1)}</span>}
-              </div>
-              <h3>{c.name}</h3>
-              <small className="faint">{c.role || 'Sem papel definido'}</small>
-              <p>{c.bio || c.desires || 'Ficha em branco: toque para preencher.'}</p>
-            </motion.button>
+      <ModuleHead title="Universo" sub="A base viva da sua história: quem vive nela, onde e sob quais leis." />
+      <div className={`uni ${tab === 'personagens' && !cur ? 'with-glance' : ''} ${tab === 'relacoes' || tab === 'mapas' ? 'wide' : ''}`}>
+        <nav className="uni-nav" aria-label="Seções do Universo">
+          {NAV.map((n) => (
+            <div key={n.id} className="uni-nav-item">
+              {n.sec && <p className="eyebrow uni-sec">{n.sec}</p>}
+              <button className={tab === n.id ? 'on' : ''} aria-current={tab === n.id ? 'page' : undefined} onClick={() => setTab(n.id)}>
+                <span>{n.label}</span>{n.n !== undefined && <small>{n.n}</small>}
+              </button>
+              {n.id === 'personagens' && tab === 'personagens' && !cur && (groups.length > 0 || uncited > 0) && (
+                <div className="uni-sub">
+                  <button className={!filter ? 'on' : ''} onClick={() => setFilter('')}>Todas</button>
+                  {groups.map((g) => <button key={g} className={filter === g ? 'on' : ''} onClick={() => setFilter(g)}>{g}</button>)}
+                  {chars.some((c) => !c.group) && groups.length > 0 && <button className={filter === NO_GROUP ? 'on' : ''} onClick={() => setFilter(NO_GROUP)}>{NO_GROUP}</button>}
+                  {texts.length > 0 && uncited > 0 && <button className={filter === UNCITED ? 'on' : ''} onClick={() => setFilter(UNCITED)}>Não citadas <small>{uncited}</small></button>}
+                </div>
+              )}
+            </div>
           ))}
-        </div>
-      )}
-      <Sheet open={!!edit} onClose={() => setEdit(null)} title="Ficha da personagem">
-        {edit && (
-          <>
-            <div className="row" style={{ alignItems: 'flex-start' }}>
-              <label className="portrait big" style={{ cursor: 'pointer', background: edit.portrait ? undefined : `linear-gradient(135deg, ${edit.color ?? '#9b1c24'}, #0008)` }}>
-                {edit.portrait ? <img src={edit.portrait} alt="Retrato" /> : <span className="display">{edit.name.slice(0, 1)}</span>}
-                <input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setEdit({ ...edit, portrait: await readImage(f, 600) }) }} />
-                <small>Trocar retrato</small>
-              </label>
-              <div style={{ flex: 1, display: 'grid', gap: 10 }}>
-                <Field label="Nome"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
-                <Field label="Papel na história"><input className="input" value={edit.role ?? ''} onChange={(e) => setEdit({ ...edit, role: e.target.value })} placeholder="Protagonista, mentora, antagonista…" /></Field>
-                <label className="row"><input type="color" value={edit.color ?? '#9b1c24'} onChange={(e) => setEdit({ ...edit, color: e.target.value })} /><span className="muted">Cor no diagrama</span></label>
-              </div>
-            </div>
-            <Field label="Apelidos e outros nomes (separe por vírgula)"><input className="input" value={(edit.aliases ?? []).join(', ')} onChange={(e) => setEdit({ ...edit, aliases: e.target.value.split(',') })} placeholder="Ely, a Herdeira…" /></Field>
-            <div className="grid-3">
-              {ATTRS.map((a) => (
-                <Field key={a.k} label={a.label}><input className="input" value={edit.attrs?.[a.k] ?? ''} placeholder={a.ph} onChange={(e) => setEdit({ ...edit, attrs: { ...(edit.attrs ?? {}), [a.k]: e.target.value } })} /></Field>
-              ))}
-            </div>
-            <small className="faint" style={{ marginTop: -4 }}>O Guardião usa idade, olhos, cabelo e pele para avisar quando o texto contradiz a ficha.</small>
-            {FIELDS.map((f) => (
-              <Field key={f.k} label={f.label}>
-                <textarea className="textarea" rows={f.rows} value={(edit[f.k] as string) ?? ''} onChange={(e) => setEdit({ ...edit, [f.k]: e.target.value })} />
-              </Field>
-            ))}
-            <div className="spread"><Pill variant="primary" onClick={save}>Salvar ficha</Pill><Pill variant="danger" size="small" onClick={remove}>Excluir</Pill></div>
-          </>
-        )}
-      </Sheet>
+        </nav>
+
+        <motion.div className="uni-main" key={tab + (cur ? ':f' : '')} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+          {tab === 'personagens' && (cur
+            ? <Ficha char={cur} list={ordered} groups={groups} texts={texts} cite={cites.get(cur.id)} rels={rels} bookTitle={book.title} onNav={setFicha} onOpenChapter={openChapter} onOpenBoard={() => setTab('relacoes')} />
+            : <Enciclopedia list={chars} cites={cites} chapters={texts.length} filter={filter} setFilter={setFilter} onOpen={setFicha} onAdd={() => add()} />)}
+          {tab === 'grupos' && <Groups chars={chars} groups={groups} onPick={(g) => { setTab('personagens'); setFilter(g) }} onAdd={(g) => add(g)} />}
+          {tab === 'relacoes' && <Quadro bookId={bookId} ownerId={ownerId} bookTitle={book.title} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} />}
+          {tab === 'locais' && <Places bookId={bookId} ownerId={ownerId} />}
+          {tab === 'linguas' && <Suspense fallback={<p className="muted">Abrindo as Línguas…</p>}><Linguas bookId={bookId} ownerId={ownerId} /></Suspense>}
+          {tab === 'tempo' && <Timeline bookId={bookId} ownerId={ownerId} />}
+          {tab === 'mapas' && <MapsTab bookId={bookId} ownerId={ownerId} />}
+          {tab === 'regras' && <Rules bookId={bookId} ownerId={ownerId} />}
+        </motion.div>
+
+        {tab === 'personagens' && !cur && <Glance list={chars} cites={cites} chapters={texts.length} counts={glanceCounts} onShowUncited={() => setFilter(UNCITED)} onOpen={setFicha} />}
+      </div>
     </>
   )
 }
 
-export default function Universo() {
-  const { book, ownerId } = useWorkspace()
-  const [tab, setTab] = useState<Tab>('personagens')
-  if (!book) return null
+/** Grupos: casas, ordens, povos. Nascem do campo "Grupo" das fichas. */
+function Groups({ chars, groups, onPick, onAdd }: { chars: import('../../lib/db').Character[]; groups: string[]; onPick: (g: string) => void; onAdd: (g: string) => void }) {
+  const [name, setName] = useState('')
+  const [editing, setEditing] = useState<{ old: string; v: string } | null>(null)
+  const rename = async () => {
+    if (!editing) return
+    const v = editing.v.trim()
+    if (v && v !== editing.old) for (const c of chars.filter((c) => c.group === editing.old)) await repos.characters.update(c.id, { group: v }, { silent: true })
+    setEditing(null)
+  }
   return (
-    <>
-      <ModuleHead title="Universo" sub="A base viva da sua história: quem vive nela, onde e sob quais leis." />
-      <div style={{ marginBottom: 22 }}>
-        <Tabs id="uni" value={tab} onChange={setTab} items={[
-          { id: 'personagens', label: 'Personagens' }, { id: 'relacoes', label: 'Relações' }, { id: 'locais', label: 'Locais' },
-          { id: 'tempo', label: 'Linha do tempo' }, { id: 'mapas', label: 'Mapas' }, { id: 'regras', label: 'Época e regras' },
-        ]} />
-      </div>
-      <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-        {tab === 'personagens' && <Characters bookId={book.id} ownerId={ownerId} />}
-        {tab === 'relacoes' && <RelationsGraph bookId={book.id} ownerId={ownerId} />}
-        {tab === 'locais' && <Places bookId={book.id} ownerId={ownerId} />}
-        {tab === 'tempo' && <Timeline bookId={book.id} ownerId={ownerId} />}
-        {tab === 'mapas' && <MapsTab bookId={book.id} ownerId={ownerId} />}
-        {tab === 'regras' && <Rules bookId={book.id} ownerId={ownerId} />}
-      </motion.div>
-    </>
+    <div className="grp">
+      <form className="row" onSubmit={(e) => { e.preventDefault(); if (name.trim()) { onAdd(name.trim()); setName('') } }}>
+        <input className="input" style={{ maxWidth: 320 }} value={name} onChange={(e) => setName(e.target.value)} placeholder="Novo grupo (Casa Varenne, Ordem da Aurora…)" />
+        <button className="pill small primary" type="submit">Criar com uma personagem</button>
+      </form>
+      {groups.length === 0 ? <Empty title="Nenhum grupo ainda">Na ficha da personagem, preencha "Grupo / subdivisão". As personagens do mesmo grupo aparecem juntas na enciclopédia.</Empty> : (
+        <div className="grp-grid">
+          {groups.map((g) => {
+            const ms = chars.filter((c) => c.group === g)
+            return (
+              <div key={g} className="grp-card glass">
+                {editing?.old === g
+                  ? <input className="input" autoFocus value={editing.v} onChange={(e) => setEditing({ old: g, v: e.target.value })} onBlur={rename} onKeyDown={(e) => e.key === 'Enter' && rename()} />
+                  : <h3 className="display" onDoubleClick={() => setEditing({ old: g, v: g })} title="Dois toques para renomear">{g}</h3>}
+                <div className="grp-avs">{ms.slice(0, 7).map((c) => <span key={c.id} title={c.name} style={{ background: c.portrait ? `center/cover url(${c.portrait})` : c.color }}>{c.portrait ? '' : c.name.slice(0, 1)}</span>)}</div>
+                <small className="faint">{ms.length} {ms.length === 1 ? 'personagem' : 'personagens'}</small>
+                <div className="row"><button className="chip on" onClick={() => onPick(g)}>Ver fichas</button><button className="chip" onClick={() => setEditing({ old: g, v: g })}>Renomear</button><button className="chip" onClick={() => onAdd(g)}>+ Personagem</button></div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
 

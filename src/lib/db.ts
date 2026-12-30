@@ -97,6 +97,54 @@ export interface Character extends Base {
   aliases?: string[]
   /** Identidade e aparência: idade, espécie, olhos, cabelo, pele… (usadas para achar contradições). */
   attrs?: Record<string, string>
+  /** Subdivisão / grupo (Casa, ordem, povo…), usado para agrupar a enciclopédia. */
+  group?: string
+  /** Frase marcante da personagem. */
+  quote?: string
+  /** Outras imagens da personagem (o retrato principal fica em `portrait`). */
+  gallery?: string[]
+  physical?: string
+  personality?: string
+  arc?: string
+  notes?: string
+  /** Ordem manual na enciclopédia. */
+  order?: number
+}
+
+/** Quadro livre de relações: cards de personagem, imagem e texto, e a legenda de cores das ligações. */
+export interface BoardCard {
+  id: string
+  type: 'char' | 'img' | 'text'
+  x: number
+  y: number
+  w?: number
+  charId?: string
+  image?: string
+  text?: string
+  title?: string
+  color?: string
+}
+export interface LegendKind { name: string; color: string; dashed?: boolean }
+export interface Board extends Base {
+  bookId: string
+  cards: BoardCard[]
+  legend: LegendKind[]
+}
+
+/** Idioma inventado (aba Línguas do Universo). */
+export interface Language extends Base {
+  bookId: string
+  name: string
+  style: string
+  seed: number
+  num: number
+  speakers?: string
+  consonants: string[]
+  vowels: string[]
+  /** Glifos desenhados à mão: fonema → traços (pontos 0..1). */
+  drawn?: Record<string, number[][][]>
+  /** Palavras fixadas pela autora: português → palavra na língua. */
+  lexicon?: Record<string, string>
 }
 
 export interface Relation extends Base {
@@ -225,6 +273,8 @@ class CaixaDB extends Dexie {
   changes!: Table<Change, number>
   activity!: Table<Activity, number>
   stats!: Table<DailyStat, string>
+  boards!: Table<Board, string>
+  languages!: Table<Language, string>
 
   constructor() {
     super('caixa-dos-sonhos')
@@ -246,6 +296,7 @@ class CaixaDB extends Dexie {
       activity: '++seq, ownerId, bookId, at',
       stats: 'id, [ownerId+bookId], date',
     })
+    this.version(2).stores({ boards: 'id, bookId, ownerId', languages: 'id, bookId, ownerId' })
   }
 }
 
@@ -253,7 +304,7 @@ export const db = new CaixaDB()
 
 export type SyncedTable =
   | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
-  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages'
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
