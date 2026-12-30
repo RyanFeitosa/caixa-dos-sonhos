@@ -26,16 +26,17 @@
   --blur: 16px;
   --logo-ink: #f4f6fb;
 }
+:root[data-tema='glass'][data-vidro='sem'] .ws .glass:not(.menu) { backdrop-filter: none; -webkit-backdrop-filter: none; background: var(--glass-strong); }
 :root[data-tema='glass'][data-vidro='leve'] { --blur: 8px; }
 :root[data-tema='glass'][data-vidro='forte'] { --blur: 26px; }
 
-:root[data-tema='glass'] .ws .glass:not(.sidenav):not(.menu):not(.mini-player) {
+:root[data-tema='glass'] .ws .glass:not(.dock-barra):not(.dock-mais):not(.topo):not(.menu):not(.mini-player) {
   background: var(--glass);
   backdrop-filter: blur(var(--blur)) saturate(1.3);
   -webkit-backdrop-filter: blur(var(--blur)) saturate(1.3);
 }
-:root[data-tema='glass'] .sidenav, :root[data-tema='glass'] .sheet, :root[data-tema='glass'] .menu,
-:root[data-tema='glass'] .ws-top .book-switch, :root[data-tema='glass'] .auth {
+:root[data-tema='glass'] .dock-barra, :root[data-tema='glass'] .topo, :root[data-tema='glass'] .sheet, :root[data-tema='glass'] .menu,
+:root[data-tema='glass'] .auth {
   background: var(--glass);
   backdrop-filter: blur(var(--blur)) saturate(1.3);
   -webkit-backdrop-filter: blur(var(--blur)) saturate(1.3);
@@ -58,6 +59,43 @@
 }
 .fundo-minha img { width: 100%; height: 100%; object-fit: cover; }
 :root[data-fundo='liso'] .sky { background: radial-gradient(ellipse at 30% 0%, color-mix(in srgb, var(--gold) 12%, var(--bg)), var(--bg) 70%); }
+
+/* ===================== Cenários =====================
+   Cada cenário traz cor e tinta (lib/cenas.ts); daqui saem todos os tons dos painéis. */
+:root[data-cena]:not([data-tema='claro']) {
+  --bg: var(--cena-tinta);
+  --bg-2: color-mix(in oklab, var(--cena-tinta) 91%, #fff);
+  --paper: color-mix(in oklab, var(--cena-tinta) 90%, #fff);
+  --paper-ink: #efe9df;
+  --ink: #f8f5ee;
+  --ink-soft: color-mix(in oklab, var(--cena-tinta) 20%, #f3efe6);
+  --ink-faint: color-mix(in oklab, var(--cena-tinta) 38%, #f3efe6);
+  --sepia: color-mix(in oklab, var(--cena-cor) 70%, #fff);
+  --glass: color-mix(in srgb, var(--cena-tinta) 56%, transparent);
+  --glass-strong: color-mix(in srgb, var(--cena-tinta) 88%, transparent);
+  --glass-edge: color-mix(in srgb, var(--cena-cor) 22%, transparent);
+  --line: color-mix(in srgb, var(--cena-cor) 17%, transparent);
+  --logo-ink: #f8f5ee;
+  --veil: linear-gradient(180deg, color-mix(in srgb, var(--cena-tinta) 30%, transparent) 0%, color-mix(in srgb, var(--cena-tinta) 50%, transparent) 55%, color-mix(in srgb, var(--cena-tinta) 94%, transparent) 100%);
+  --veil-ws: linear-gradient(180deg, color-mix(in srgb, var(--cena-tinta) 66%, transparent), color-mix(in srgb, var(--cena-tinta) 82%, transparent));
+}
+:root[data-cena][data-tema='glass'] { --glass: color-mix(in srgb, var(--cena-tinta) 46%, transparent); --glass-strong: color-mix(in srgb, var(--cena-tinta) 72%, transparent); }
+:root[data-cena][data-tema='claro'] {
+  --bg: color-mix(in oklab, #f2e9d8 90%, var(--cena-cor));
+  --bg-2: color-mix(in oklab, #ebdfc9 88%, var(--cena-cor));
+}
+:root[data-cena][data-accent='cenario'] { --gold: var(--cena-cor); --gold-soft: color-mix(in srgb, var(--cena-cor) 17%, transparent); --logo-gold: var(--cena-cor); }
+:root[data-cena][data-accent='cenario'][data-tema='claro'] { --gold: var(--cena-cor-clara); --gold-soft: color-mix(in srgb, var(--cena-cor-clara) 13%, transparent); --logo-gold: var(--cena-cor-clara); }
+:root[data-cenario-blur='leve'] .sky.dim .sky-art img { filter: blur(5px); }
+:root[data-cenario-blur='forte'] .sky.dim .sky-art img { filter: blur(16px); }
+
+/* Na Biblioteca a pintura é parte da cena: véu mais leve, escuro só onde há texto solto. */
+.sky .sky-veil { transition: opacity .6s; }
+.sky.aberto .sky-veil { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 62%, transparent) 0, color-mix(in srgb, var(--bg) 26%, transparent) 26%, color-mix(in srgb, var(--bg) 34%, transparent) 55%, color-mix(in srgb, var(--bg) 82%, transparent) 100%); }
+:root[data-tema='claro'] .sky.aberto .sky-veil { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 86%, transparent), color-mix(in srgb, var(--bg) 62%, transparent) 30%, color-mix(in srgb, var(--bg) 86%, transparent)); }
+
+/* Troca de cenário: uma dissolução só, feita pela GPU. */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .65s; animation-timing-function: ease; }
 
 /* ===================== Cor de destaque ===================== */
 :root[data-accent='carmesim'] { --gold: #e07a6e; --gold-soft: rgba(224, 122, 110, 0.2); --crimson: #c4343e; --crimson-deep: #7a1820; }

@@ -29,7 +29,7 @@ export default function App() {
 
   return (
     <>
-      <Sky dim={inWorkspace} scrollParallax={!inWorkspace} theme={theme} />
+      <Sky dim={inWorkspace} aberto={inWorkspace && hash === 'biblioteca'} scrollParallax={!inWorkspace} theme={theme} />
       <AnimatePresence mode="wait">
         {inWorkspace ? (
           <motion.div key="ws" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1, transitionEnd: { transform: 'none' } }} exit={{ opacity: 0 }} transition={{ duration: 0.7 }}>

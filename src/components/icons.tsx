@@ -59,3 +59,8 @@ export const IconRiver = (p: P) => (<svg {...base(p)}><path d="M4 4c4 2 1 6 5 8s
 export const IconCube = (p: P) => (<svg {...base(p)}><path d="M12 2.8 20.5 7.5v9L12 21.2 3.5 16.5v-9z" /><path d="M3.5 7.5 12 12l8.5-4.5M12 12v9.2" /></svg>)
 export const IconCursor = (p: P) => (<svg {...base(p)}><path d="m5 3 14 7-6 2-2 6z" /></svg>)
 export const IconMap = (p: P) => (<svg {...base(p)}><path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5V4l-6 2.5z" /><path d="M9 4v13M15 6.5v13" /></svg>)
+export const IconSearch = (p: P) => (<svg {...base(p)}><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.500 4.500" /></svg>)
+export const IconMore = (p: P) => (<svg {...base(p)}><path d="M5.500 12h.01M12 12h.01M18.500 12h.01" strokeWidth={2.800} /></svg>)
+export const IconExpand = (p: P) => (<svg {...base(p)}><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>)
+export const IconSort = (p: P) => (<svg {...base(p)}><path d="M5 20V7h3v13M10.500 20V4h3v16M16 20V10h3v10M3 20h18" /></svg>)
+export const IconCheck = (p: P) => (<svg {...base(p)}><path d="m5 12.500 4.500 4.500L19 7.500" /></svg>)
