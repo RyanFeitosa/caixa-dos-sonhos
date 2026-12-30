@@ -75,6 +75,9 @@ export interface Chapter extends Base {
   content: string // HTML restrito a <p> com classes literárias
   wordCount: number
   trackId?: string | null
+  /** Anotações e resumo do capítulo (painel lateral do Manuscrito). */
+  notes?: string
+  summary?: string
 }
 
 export interface Character extends Base {
@@ -90,6 +93,10 @@ export interface Character extends Base {
   color?: string
   gx?: number
   gy?: number
+  /** Apelidos e outras formas do nome (o Guardião reconhece todas no texto). */
+  aliases?: string[]
+  /** Identidade e aparência: idade, espécie, olhos, cabelo, pele… (usadas para achar contradições). */
+  attrs?: Record<string, string>
 }
 
 export interface Relation extends Base {

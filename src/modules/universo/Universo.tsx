@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useWorkspace } from '../../auth/session'
 import { repos } from '../../lib/repository'
 import type { Character } from '../../lib/db'
@@ -20,10 +20,24 @@ const FIELDS: { k: keyof Character; label: string; rows: number }[] = [
   { k: 'lore', label: 'Lore individual (origem, linhagem, poderes, segredos)', rows: 5 },
 ]
 
+const ATTRS = [
+  { k: 'idade', label: 'Idade', ph: '17 anos' }, { k: 'especie', label: 'Espécie / raça', ph: 'Humana, élfica…' },
+  { k: 'pronome', label: 'Ele ou ela', ph: 'ela' }, { k: 'olhos', label: 'Olhos', ph: 'vermelhos' },
+  { k: 'cabelo', label: 'Cabelo', ph: 'negro, cacheado' }, { k: 'pele', label: 'Pele', ph: 'negra' },
+]
+
 function Characters({ bookId, ownerId }: { bookId: string; ownerId: string }) {
   const toast = useToast()
   const list = useLiveQuery(() => repos.characters.listByBook(bookId), [bookId])
   const [edit, setEdit] = useState<Character | null>(null)
+  // vindo do Manuscrito ("Abrir ficha"): abre direto a personagem
+  useEffect(() => {
+    if (!list) return
+    let id: string | null = null
+    try { id = sessionStorage.getItem('cds:abrir-ficha'); sessionStorage.removeItem('cds:abrir-ficha') } catch { /* */ }
+    const c = id ? list.find((x) => x.id === id) : null
+    if (c) setEdit(c)
+  }, [list])
   if (!list) return null
 
   const add = async () => {
@@ -32,8 +46,8 @@ function Characters({ bookId, ownerId }: { bookId: string; ownerId: string }) {
   }
   const save = async () => {
     if (!edit) return
-    const { id, name, role, portrait, bio, traumas, desires, fears, lore, color } = edit
-    await repos.characters.update(id, { name: name.trim() || 'Sem nome', role, portrait, bio, traumas, desires, fears, lore, color })
+    const { id, name, role, portrait, bio, traumas, desires, fears, lore, color, aliases, attrs } = edit
+    await repos.characters.update(id, { name: name.trim() || 'Sem nome', role, portrait, bio, traumas, desires, fears, lore, color, aliases: (aliases ?? []).map((a) => a.trim()).filter(Boolean), attrs })
     setEdit(null)
   }
   const remove = async () => { if (edit) { await repos.characters.remove(edit.id); toast(`${edit.name} saiu do elenco.`); setEdit(null) } }
@@ -73,6 +87,13 @@ function Characters({ bookId, ownerId }: { bookId: string; ownerId: string }) {
                 <label className="row"><input type="color" value={edit.color ?? '#9b1c24'} onChange={(e) => setEdit({ ...edit, color: e.target.value })} /><span className="muted">Cor no diagrama</span></label>
               </div>
             </div>
+            <Field label="Apelidos e outros nomes (separe por vírgula)"><input className="input" value={(edit.aliases ?? []).join(', ')} onChange={(e) => setEdit({ ...edit, aliases: e.target.value.split(',') })} placeholder="Ely, a Herdeira…" /></Field>
+            <div className="grid-3">
+              {ATTRS.map((a) => (
+                <Field key={a.k} label={a.label}><input className="input" value={edit.attrs?.[a.k] ?? ''} placeholder={a.ph} onChange={(e) => setEdit({ ...edit, attrs: { ...(edit.attrs ?? {}), [a.k]: e.target.value } })} /></Field>
+              ))}
+            </div>
+            <small className="faint" style={{ marginTop: -4 }}>O Guardião usa idade, olhos, cabelo e pele para avisar quando o texto contradiz a ficha.</small>
             {FIELDS.map((f) => (
               <Field key={f.k} label={f.label}>
                 <textarea className="textarea" rows={f.rows} value={(edit[f.k] as string) ?? ''} onChange={(e) => setEdit({ ...edit, [f.k]: e.target.value })} />
