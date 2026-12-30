@@ -6,6 +6,7 @@ import { AuthModal } from './auth/AuthModal'
 import { Workspace } from './workspace/Workspace'
 import { Sky } from './components/Sky'
 import { useHash } from './lib/hash'
+import { usePrefs } from './lib/prefs'
 
 /**
  * Jornada: Landing → Acesso (modal de vidro) → Workspace.
@@ -14,11 +15,12 @@ import { useHash } from './lib/hash'
 export default function App() {
   const { profile, theme } = useSession()
   const [hash, go] = useHash()
+  const { prefs } = usePrefs()
   const inWorkspace = !!profile
 
   useEffect(() => {
-    if (inWorkspace && (hash === '' || hash === 'entrar')) go('manuscrito')
-  }, [inWorkspace, hash, go])
+    if (inWorkspace && (hash === '' || hash === 'entrar')) go(prefs.inicio)
+  }, [inWorkspace, hash, go, prefs.inicio])
 
   const showAuth = !inWorkspace && hash !== '' && hash !== 'recursos' && hash !== 'sobre'
 

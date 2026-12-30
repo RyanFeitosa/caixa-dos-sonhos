@@ -1,5 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react'
 import { classify, escapeHtml, sanitize } from '../../lib/text'
+import { usePrefs } from '../../lib/prefs'
 
 export interface EditorHandle {
   el: HTMLDivElement | null
@@ -94,6 +95,10 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ initialH
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const { prefs } = usePrefs()
+  const autoRef = useRef(prefs.autoFormat)
+  autoRef.current = prefs.autoFormat
+
   useEffect(() => {
     if (!onSelectionChange) return
     const on = () => {
@@ -111,6 +116,7 @@ export const Editor = forwardRef<EditorHandle, Props>(function Editor({ initialH
     const node = el.current
     if (!node) return
     const onBefore = (e: InputEvent) => {
+      if (!autoRef.current) return
       if (e.inputType !== 'insertText' || !e.data) return
       const sel = window.getSelection()
       if (!sel || !sel.rangeCount || !sel.isCollapsed) return

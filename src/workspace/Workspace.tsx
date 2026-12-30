@@ -5,7 +5,8 @@ import { useSession } from '../auth/session'
 import { db } from '../lib/db'
 import { repos } from '../lib/repository'
 import { syncEngine } from '../lib/sync'
-import { IconLock, IconMoon, IconOut, IconPlus, IconSun } from '../components/icons'
+import { IconGear, IconGlass, IconLock, IconMoon, IconOut, IconPlus, IconSun } from '../components/icons'
+import { usePrefs } from '../lib/prefs'
 import { Logo } from '../components/Logo'
 import { Pill } from '../components/ui'
 import { PlayerProvider } from '../modules/musica/player'
@@ -13,7 +14,6 @@ import { MiniPlayer } from '../modules/musica/MiniPlayer'
 import { Reserved } from '../modules/reservado/Reserved'
 import { DEFAULT_MODULE, MODULES, findModule } from './modules'
 
-const IDLE_LOCK_MS = 15 * 60 * 1000
 
 /** Navegação lateral recolhível (no celular vira uma barra inferior). */
 function SideNav({ active, go, collapsed, toggle }: { active: string; go: (id: string) => void; collapsed: boolean; toggle: () => void }) {
@@ -29,7 +29,7 @@ function SideNav({ active, go, collapsed, toggle }: { active: string; go: (id: s
       <div className="sidenav-items">
         {MODULES.map((m, i) => (
           <span key={m.id} style={{ display: 'contents' }}>
-            {i === 7 && <span className="sidenav-sep" />}
+            {(i === 7 || m.id === 'configuracoes') && <span className="sidenav-sep" />}
             <button
               className={`navitem ${m.reserved ? 'reserved' : ''}`}
               aria-current={active === m.id ? 'page' : undefined}
@@ -85,6 +85,8 @@ function SyncBadge() {
   )
 }
 
+const THEME_NAME = { escuro: 'Obsidiana', claro: 'Pergaminho', glass: 'Vidro' } as const
+
 export function Workspace({ route, go }: { route: string; go: (h: string) => void }) {
   const { profile, book, books, setBookId, theme, toggleTheme, lock, locked, signOut } = useSession()
   const [menu, setMenu] = useState(false)
@@ -92,6 +94,8 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
   const toggleNav = () => setCollapsed((c) => { try { localStorage.setItem('cds:nav', c ? '0' : '1') } catch { /* */ } return !c })
   const mod = findModule(route) ?? findModule(DEFAULT_MODULE)!
   const lastActivity = useRef(Date.now())
+  const { prefs } = usePrefs()
+  const idleMs = prefs.idleLock * 60 * 1000
 
   useEffect(() => { if (!findModule(route)) go(DEFAULT_MODULE) }, [route, go])
 
@@ -100,9 +104,9 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
     const bump = () => { lastActivity.current = Date.now() }
     const evs = ['pointerdown', 'keydown', 'pointermove']
     evs.forEach((e) => window.addEventListener(e, bump, { passive: true }))
-    const t = window.setInterval(() => { if (Date.now() - lastActivity.current > IDLE_LOCK_MS) lock() }, 30_000)
+    const t = idleMs ? window.setInterval(() => { if (Date.now() - lastActivity.current > idleMs) lock() }, 30_000) : 0
     return () => { evs.forEach((e) => window.removeEventListener(e, bump)); window.clearInterval(t) }
-  }, [lock])
+  }, [lock, idleMs])
 
   const newBook = async () => {
     if (!profile) return
@@ -136,9 +140,10 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
           </div>
           <div className="right">
             <SyncBadge />
-            <Pill size="small" variant="ghost" className="icon" onClick={toggleTheme} aria-label={theme === 'claro' ? 'Modo escuro (obsidiana)' : 'Modo claro (pergaminho)'} title={theme === 'claro' ? 'Obsidiana clássica' : 'Pergaminho etéreo'}>
-              {theme === 'claro' ? <IconMoon width={18} /> : <IconSun width={18} />}
+            <Pill size="small" variant="ghost" className="icon" onClick={toggleTheme} aria-label={`Tema atual: ${THEME_NAME[theme]}. Trocar tema`} title={`Tema: ${THEME_NAME[theme]} (clique para trocar)`}>
+              {theme === 'escuro' ? <IconMoon width={18} /> : theme === 'claro' ? <IconSun width={18} /> : <IconGlass width={18} />}
             </Pill>
+            <Pill size="small" variant="ghost" className="icon" onClick={() => go('configuracoes')} aria-label="Configurações" title="Configurações"><IconGear width={18} /></Pill>
             <Pill size="small" variant="ghost" className="icon" onClick={lock} aria-label="Fechar a Caixa (bloquear)" title="Bloquear"><IconLock width={18} /></Pill>
             <Pill size="small" variant="ghost" className="icon" onClick={signOut} aria-label="Sair" title="Sair"><IconOut width={18} /></Pill>
           </div>

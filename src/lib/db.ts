@@ -24,6 +24,13 @@ export interface Profile {
   iterations: number
   createdAt: number
   lastLoginAt?: number
+  /** Dados da autora (aparecem na orelha, folha de rosto e exportações). */
+  penName?: string
+  bio?: string
+  photo?: string | null
+  site?: string
+  social?: string
+  city?: string
 }
 
 export interface LayoutSettings {
@@ -51,6 +58,11 @@ export interface Book extends Base {
   synopsis?: string
   coverColor: string
   accentColor: string
+  /** Arte da capa (data URL). Sem ela, o app desenha uma capa de couro com douração. */
+  coverImage?: string | null
+  /** Frase de destaque do livro, mostrada na Biblioteca. */
+  tagline?: string
+  series?: string
   wordGoal: number
   dailyGoal: number
   layout?: Partial<LayoutSettings>
