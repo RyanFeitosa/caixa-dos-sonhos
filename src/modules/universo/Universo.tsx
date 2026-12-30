@@ -5,12 +5,12 @@ import { useWorkspace } from '../../auth/session'
 import { repos } from '../../lib/repository'
 import { Empty, ModuleHead, Tabs } from '../../components/ui'
 import { Places, Rules, Timeline } from './World'
-import { Maps } from './Maps'
 import { Quadro } from './Quadro'
 import { Ficha } from './Ficha'
 import { Enciclopedia, Glance, NO_GROUP, UNCITED } from './Enciclopedia'
 import { chapterTexts, citations } from './citations'
 const Cartografia = lazy(() => import('../mapas/Mapas'))
+const Interativo = lazy(() => import('../mapas/Interativo'))
 const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
 
 type Tab = 'personagens' | 'grupos' | 'locais' | 'linguas' | 'relacoes' | 'tempo' | 'mapas' | 'regras'
@@ -22,6 +22,7 @@ export default function Universo() {
   const [tab, setTabRaw] = useState<Tab>(() => (localStorage.getItem(TAB_KEY) as Tab) || 'personagens')
   const [ficha, setFicha] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
+  const [placeId, setPlaceId] = useState<string | null>(null)
   const setTab = (t: Tab) => { setTabRaw(t); setFicha(null); try { localStorage.setItem(TAB_KEY, t) } catch { /* */ } }
 
   const chars = useLiveQuery(() => repos.characters.listByBook(bookId), [bookId])
@@ -99,10 +100,10 @@ export default function Universo() {
             : <Enciclopedia list={chars} cites={cites} chapters={texts.length} filter={filter} setFilter={setFilter} onOpen={setFicha} onAdd={() => add()} />)}
           {tab === 'grupos' && <Groups chars={chars} groups={groups} onPick={(g) => { setTab('personagens'); setFilter(g) }} onAdd={(g) => add(g)} />}
           {tab === 'relacoes' && <Quadro bookId={bookId} ownerId={ownerId} bookTitle={book.title} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} />}
-          {tab === 'locais' && <Places bookId={bookId} ownerId={ownerId} />}
+          {tab === 'locais' && <Places bookId={bookId} ownerId={ownerId} openId={placeId} onOpened={() => setPlaceId(null)} />}
           {tab === 'linguas' && <Suspense fallback={<p className="muted">Abrindo as Línguas…</p>}><Linguas bookId={bookId} ownerId={ownerId} /></Suspense>}
           {tab === 'tempo' && <Timeline bookId={bookId} ownerId={ownerId} />}
-          {tab === 'mapas' && <MapsTab bookId={bookId} ownerId={ownerId} />}
+          {tab === 'mapas' && <MapsTab bookId={bookId} ownerId={ownerId} onOpenChar={(id) => { setTab('personagens'); setFicha(id) }} onOpenPlace={(id) => { setTab('locais'); setPlaceId(id) }} />}
           {tab === 'regras' && <Rules bookId={bookId} ownerId={ownerId} />}
         </motion.div>
 
@@ -149,18 +150,22 @@ function Groups({ chars, groups, onPick, onAdd }: { chars: import('../../lib/db'
   )
 }
 
-/** Aba Mapas: a Cartografia (pincéis) e, ao lado, os mapas enviados como imagem com marcos. */
-function MapsTab({ bookId, ownerId }: { bookId: string; ownerId: string }) {
-  const [sub, setSub] = useState<'desenhar' | 'imagens'>(() => (localStorage.getItem('cds:mapas-sub') as 'desenhar' | 'imagens') || 'desenhar')
-  const pick = (v: 'desenhar' | 'imagens') => { setSub(v); try { localStorage.setItem('cds:mapas-sub', v) } catch { /* */ } }
+/** Aba Mapas: a Cartografia (pincéis) e o mapa interativo (marcadores, textos, linhas e áreas sobre qualquer mapa). */
+type MapsSub = 'desenhar' | 'interativo'
+function MapsTab({ bookId, ownerId, onOpenChar, onOpenPlace }: { bookId: string; ownerId: string; onOpenChar: (id: string) => void; onOpenPlace: (id: string) => void }) {
+  const [sub, setSub] = useState<MapsSub>(() => (localStorage.getItem('cds:mapas-sub') === 'desenhar' || !localStorage.getItem('cds:mapas-sub') ? 'desenhar' : 'interativo'))
+  const [mapId, setMapId] = useState<string | null>(null)
+  const pick = (v: MapsSub) => { setSub(v); try { localStorage.setItem('cds:mapas-sub', v) } catch { /* */ } }
   return (
     <div className="maps-tab">
       <div className="maps-sub">
-        <Tabs id="uni-mapas" value={sub} onChange={pick} items={[{ id: 'desenhar', label: 'Cartografia (pincéis)' }, { id: 'imagens', label: 'Imagens e marcos' }]} />
+        <Tabs id="uni-mapas" value={sub} onChange={pick} items={[{ id: 'desenhar', label: 'Cartografia (pincéis)' }, { id: 'interativo', label: 'Mapa interativo' }]} />
       </div>
-      {sub === 'desenhar'
-        ? <Suspense fallback={<p className="muted">Abrindo a Cartografia…</p>}><Cartografia embedded /></Suspense>
-        : <Maps bookId={bookId} ownerId={ownerId} />}
+      <Suspense fallback={<p className="muted">Abrindo os mapas…</p>}>
+        {sub === 'desenhar'
+          ? <Cartografia embedded selected={mapId} onSelect={setMapId} onExplore={(id) => { setMapId(id); pick('interativo') }} />
+          : <Interativo bookId={bookId} ownerId={ownerId} selected={mapId} onSelect={setMapId} onOpenChar={onOpenChar} onOpenPlace={onOpenPlace} onPaint={(id) => { setMapId(id); pick('desenhar') }} />}
+      </Suspense>
     </div>
   )
 }
