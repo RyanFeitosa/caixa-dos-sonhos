@@ -1,20 +1,25 @@
-import { BRUSHES, CELL, GH, GW, H, T, W, blur, chaikin, chaikinOpen, contours, hash, indicator, isLand, loopsPath } from './terrain'
-import { COLOR, INK, PAPER, SEPIA, drawSprite, sprites, type Sprite } from './sprites'
+import { BRUSHES, CELL, GH, GW, H, T, W, blur, chaikin, chaikinOpen, contours, hash, indicator, isLand, loopsPath, noise } from './terrain'
+import { COLOR, INK, PAPER, SEPIA, drawSprite, sprites, symbolSize, symbolSprite, type Sprite, type SymbolArt } from './sprites'
 
 /* ---------- dados do mapa ---------- */
 export type LabelStyle = 'reino' | 'regiao' | 'mar' | 'cidade'
 export interface MapLabel { id: string; x: number; y: number; text: string; style: LabelStyle; size: number; rot: number; placeId?: string | null }
-export type SymbolKind = 'cidade' | 'capital' | 'castelo' | 'torre' | 'ruina' | 'porto' | 'navio' | 'monstro'
-export interface MapSymbol { id: string; x: number; y: number; kind: SymbolKind; name: string; placeId?: string | null }
+export type SymbolKind = 'cidade' | 'capital' | 'castelo' | 'torre' | 'ruina' | 'porto' | 'navio' | 'monstro' | 'kraken' | 'trecho'
+export interface MapSymbol { id: string; x: number; y: number; kind: SymbolKind; name: string; placeId?: string | null
+  /** Tamanho em relação ao normal (1), inclinação em graus e, nos trechos de rio, qual desenho. */
+  size?: number; rot?: number; v?: number }
 export type PathKind = 'rio' | 'estrada' | 'fronteira'
 export interface MapPath { id: string; kind: PathKind; pts: [number, number][] }
-export interface MapOptions { moldura: boolean; rosa: boolean; escala: boolean; titulo: boolean; /** Mapa colorido; desligado, só a pena em sépia. */ cor: boolean }
+export interface MapOptions { moldura: boolean; rosa: boolean; escala: boolean; titulo: boolean; /** Mapa colorido; desligado, só a pena em sépia. */ cor: boolean; /** Ondas desenhadas em mar aberto. */ ondas?: boolean }
 export interface MapDraw { v: 1; cells: string; labels: MapLabel[]; symbols: MapSymbol[]; paths: MapPath[]; opts: MapOptions }
 
 export const SYMBOLS: { id: SymbolKind; label: string }[] = [
   { id: 'cidade', label: 'Cidade' }, { id: 'capital', label: 'Capital' }, { id: 'castelo', label: 'Castelo' }, { id: 'torre', label: 'Torre' },
-  { id: 'ruina', label: 'Ruínas' }, { id: 'porto', label: 'Porto' }, { id: 'navio', label: 'Navio' }, { id: 'monstro', label: 'Monstro marinho' },
+  { id: 'ruina', label: 'Ruínas' }, { id: 'porto', label: 'Porto' }, { id: 'navio', label: 'Navio' }, { id: 'monstro', label: 'Serpente marinha' }, { id: 'kraken', label: 'Kraken' }, { id: 'trecho', label: 'Trecho de rio' },
 ]
+/** Símbolos que nascem sem nome. */
+export const NAMELESS: SymbolKind[] = ['navio', 'monstro', 'kraken', 'trecho']
+export const symbolArt = (k: SymbolKind): SymbolArt => (k === 'monstro' ? 'serpente' : k)
 export const LABEL_STYLES: { id: LabelStyle; label: string; size: number }[] = [
   { id: 'reino', label: 'Reino', size: 30 }, { id: 'regiao', label: 'Região', size: 19 }, { id: 'mar', label: 'Mar ou rio', size: 26 }, { id: 'cidade', label: 'Cidade', size: 15 },
 ]
@@ -23,8 +28,12 @@ export const LABEL_STYLES: { id: LabelStyle; label: string; size: number }[] = [
 type Stamp = { s: Sprite; x: number; y: number; k: number }
 export interface Geo {
   land: Path2D; coast: Path2D; shallow: Path2D | null; shore: Path2D | null; ripple1: Path2D; ripple2: Path2D
+  /** Margem dos rios: hachuras do barranco, areia pontilhada e linhas da correnteza. */
+  bank: { ticks: Path2D; dots: Path2D } | null
   tints: { path: Path2D; t: number }[]
   stamps: Stamp[]
+  /** Ondas de mar aberto (desenhadas antes de tudo e só onde não há nome nem símbolo). */
+  waves: Stamp[]
 }
 
 const TINTED = [...new Set([...Object.keys(COLOR.tints), ...Object.keys(SEPIA.tints)])].map(Number)
@@ -33,18 +42,57 @@ const TINTED = [...new Set([...Object.keys(COLOR.tints), ...Object.keys(SEPIA.ti
  * Como cada pincel espalha seus carimbos: um a cada dx × dy células, com chance p.
  * `slack` = quanto o desenho pode passar da borda pintada (unidades do mapa).
  */
-const RULES: Partial<Record<number, { set: 'montanha' | 'colina' | 'arvore' | 'vulcao' | 'pantano' | 'neve' | 'fogo'; dx: number; dy: number; p: number; slack: number }>> = {
+const RULES: Partial<Record<number, { set: 'montanha' | 'colina' | 'arvore' | 'vulcao' | 'pantano' | 'neve' | 'fogo' | 'deserto'; dx: number; dy: number; p: number; slack: number }>> = {
   [T.FLORESTA]: { set: 'arvore', dx: 2, dy: 2, p: 0.86, slack: 5 },
   [T.MONTANHA]: { set: 'montanha', dx: 5, dy: 3, p: 0.95, slack: 8 },
   [T.COLINAS]: { set: 'colina', dx: 6, dy: 3, p: 0.8, slack: 5 },
   [T.GELO]: { set: 'neve', dx: 7, dy: 4, p: 0.8, slack: 2 },
   [T.VULCAO]: { set: 'vulcao', dx: 9, dy: 6, p: 0.95, slack: 12 },
   [T.PANTANO]: { set: 'pantano', dx: 5, dy: 3, p: 0.8, slack: 4 },
+  [T.DESERTO]: { set: 'deserto', dx: 7, dy: 4, p: 0.72, slack: 4 },
   [T.FOGO]: { set: 'fogo', dx: 5, dy: 4, p: 0.85, slack: 6 },
 }
 
-function strokeLoops(loops: [number, number][][]): Path2D {
+export function strokeLoops(loops: [number, number][][]): Path2D {
   return loopsPath(loops.map((l) => (l.length > 8 ? chaikin(l, 1) : l)))
+}
+
+/** Barranco e areia nas margens, como nas fotos de referência do rio. */
+function riverBank(river: Float32Array, cells: Uint8Array): NonNullable<Geo['bank']> {
+  const ticks = new Path2D(), dots = new Path2D()
+  const type = (x: number, y: number) => {
+    const i = Math.floor(x / CELL), j = Math.floor(y / CELL)
+    return i < 0 || j < 0 || i >= GW || j >= GH ? T.AGUA : cells[j * GW + i]
+  }
+  for (const raw of contours(river, 0.5)) {
+    const l = raw.length > 8 ? chaikin(raw, 1) : raw
+    let run = 0
+    for (let k = 0; k < l.length; k++) {
+      const [x, y] = l[k], [x2, y2] = l[(k + 1) % l.length]
+      const len = Math.hypot(x2 - x, y2 - y)
+      if (len < 0.01) continue
+      let nx = (y2 - y) / len, ny = -(x2 - x) / len
+      if (type(x + nx * CELL, y + ny * CELL) === T.RIO) { nx = -nx; ny = -ny }
+      // só em terra: nada de barranco dentro do mar
+      if (!isLand(type(x + nx * CELL * 1.2, y + ny * CELL * 1.2))) { run = 0; continue }
+      const qx = Math.round(x), qy = Math.round(y)
+      // hachuras em grupos curtos, só do lado de baixo ou da direita (sombra)
+      if (noise(x * 0.022, y * 0.022, 31) > 0.5 && nx + ny > -0.2) {
+        run += len
+        for (; run > 0; run -= 2.4) {
+          const t = hash(qx, qy, 33 + (Math.round(run * 3) % 7))
+          ticks.moveTo(x + (x2 - x) * t, y + (y2 - y) * t)
+          ticks.lineTo(x + (x2 - x) * t + nx * (2.2 + t * 2), y + (y2 - y) * t + ny * (2.2 + t * 2))
+        }
+      }
+      for (let d = 0; d < 2; d++) if (hash(qx, qy, 50 + d) < 0.55) {
+        const off = 3.5 + hash(qx, qy, 60 + d) ** 2 * 9
+        const px = x + nx * off + (hash(qx, qy, 70 + d) - 0.5) * 4, py = y + ny * off + (hash(qx, qy, 80 + d) - 0.5) * 4
+        dots.moveTo(px + 0.42, py); dots.arc(px, py, 0.42, 0, Math.PI * 2)
+      }
+    }
+  }
+  return { ticks, dots }
 }
 
 export function buildGeo(cells: Uint8Array): Geo {
@@ -52,11 +100,12 @@ export function buildGeo(cells: Uint8Array): Geo {
   const f = blur(landI, 1, 2)
   // rios: canal nítido mesmo com pincel fino (o desfoque sozinho fecharia traços de 1 ou 2 células)
   const hasRiver = cells.includes(T.RIO)
-  let shallow: Path2D | null = null, shore: Path2D | null = null
+  let shallow: Path2D | null = null, shore: Path2D | null = null, bank: Geo['bank'] = null
   if (hasRiver) {
     const riverI = indicator(cells, (t) => t === T.RIO)
     const r = blur(riverI, 1, 1)
     const near = blur(riverI, 2, 1)
+    bank = riverBank(r.map((v) => v * 1.25), cells)
     const wet = new Float32Array(f.length)
     for (let k = 0; k < f.length; k++) {
       const v = Math.min(1, r[k] * 1.25)
@@ -145,17 +194,26 @@ export function buildGeo(cells: Uint8Array): Geo {
     const i = Math.round(si / comp.length), j = Math.round(sj / comp.length)
     if (at(i, j) === t) put(t, i, j)
   }
-  // deserto: dunas e areia pontilhada
+  // areia pontilhada entre as dunas
   if (cells.includes(T.DESERTO)) {
     for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-      if (cells[j * GW + i] !== T.DESERTO || !inner(i, j)) continue
-      const x = (i + hash(i, j, 1)) * CELL, y = (j + hash(i, j, 2)) * CELL
-      if (i % 4 === 0 && j % 3 === 0) stamps.push({ s: pick(sp.dune, i, j, 18), x, y, k: 1 + hash(i, j, 19) * 0.4 })
-      else if (hash(i, j, 20) < 0.35) stamps.push({ s: pick(sp.dots, i, j, 21), x, y, k: 1 })
+      if (cells[j * GW + i] !== T.DESERTO || !inner(i, j) || hash(i, j, 20) > 0.3) continue
+      stamps.push({ s: pick(sp.dots, i, j, 21), x: (i + hash(i, j, 1)) * CELL, y: (j + hash(i, j, 2)) * CELL, k: 1 })
     }
   }
+  // mar aberto: ondas esparsas, longe da costa
+  const waves: Stamp[] = []
+  const open = (i: number, j: number) => i > 5 && j > 5 && i < GW - 6 && j < GH - 6 && f2[(j + 1) * (GW + 2) + i + 1] < 0.004
+  for (let bj = 0, row = 0; bj < GH; bj += 13, row++) for (let bi = row % 2 ? 0 : 11; bi < GW; bi += 22) {
+    if (hash(bi, bj, 90) > 0.72) continue
+    const i = bi + Math.floor(hash(bi, bj, 91) * 12), j = bj + Math.floor(hash(bi, bj, 92) * 8)
+    if (![-5, 0, 5].every((d) => open(i + d, j) && open(i + d, j - 3))) continue
+    // as cristas grandes são raras; o comum são ondas pequenas
+    const v = 1 - hash(i, j, 93) ** 1.7
+    waves.push({ s: sp.mar[Math.min(sp.mar.length - 1, Math.floor(v * sp.mar.length))], x: (i + 0.5) * CELL, y: (j + 0.5) * CELL, k: 1 + hash(i, j, 94) * 0.35 })
+  }
   stamps.sort((a, b) => a.y - b.y)
-  return { land, coast: land, shallow, shore, ripple1, ripple2, tints, stamps }
+  return { land, coast: land, shallow, shore, ripple1, ripple2, bank, tints, stamps, waves }
 }
 
 /* ---------- papel ---------- */
@@ -176,72 +234,38 @@ function grainCanvas(): HTMLCanvasElement {
 }
 
 /* ---------- símbolos ---------- */
-function drawSymbol(g: CanvasRenderingContext2D, s: MapSymbol, sel: boolean) {
+const spriteOf = (s: MapSymbol) => symbolSprite(symbolArt(s.kind), s.v)
+/** Caixa do desenho do símbolo no mapa (sem o nome nem a inclinação). */
+export function symbolBox(s: MapSymbol) {
+  const p = symbolSize(symbolArt(s.kind), s.v), k = s.size ?? 1
+  return { x: s.x - p.ax * k, y: s.y - p.ay * k, w: p.w * k, h: p.h * k }
+}
+/** O ponto cai sobre o símbolo? Os pequenos têm uma folga, para o dedo. */
+export function onSymbol(s: MapSymbol, x: number, y: number) {
+  const b = symbolBox(s), a = (-(s.rot ?? 0) * Math.PI) / 180
+  const dx = x - s.x, dy = y - s.y
+  const px = s.x + dx * Math.cos(a) - dy * Math.sin(a), py = s.y + dx * Math.sin(a) + dy * Math.cos(a)
+  const m = Math.max(2, (30 - Math.min(b.w, b.h)) / 2)
+  return px > b.x - m && px < b.x + b.w + m && py > b.y - m && py < b.y + b.h + m
+}
+const nameY = (s: MapSymbol) => { const p = symbolSize(symbolArt(s.kind), s.v); return (p.h - p.ay) * (s.size ?? 1) + 2 }
+
+function drawSymbol(g: CanvasRenderingContext2D, s: MapSymbol, sel: boolean, px: number, color: boolean) {
+  const b = symbolBox(s)
   g.save()
-  g.translate(s.x, s.y)
-  g.strokeStyle = INK; g.fillStyle = INK; g.lineWidth = 1.4; g.lineCap = 'round'; g.lineJoin = 'round'
-  const tower = (x: number, w: number, h: number) => {
-    g.fillRect(x - w / 2, -h, w, h)
-    for (let k = 0; k < 3; k++) g.fillRect(x - w / 2 + k * (w / 2.5), -h - 2.5, w / 5, 2.5)
-  }
-  switch (s.kind) {
-    case 'cidade':
-      g.beginPath(); g.arc(0, 0, 4.2, 0, Math.PI * 2); g.fillStyle = PAPER; g.fill(); g.stroke()
-      g.beginPath(); g.arc(0, 0, 1.6, 0, Math.PI * 2); g.fillStyle = INK; g.fill()
-      break
-    case 'capital': {
-      g.beginPath()
-      for (let k = 0; k < 10; k++) { const r = k % 2 ? 3 : 7.5; const a = (k / 10) * Math.PI * 2 - Math.PI / 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r) }
-      g.closePath(); g.fill()
-      break
-    }
-    case 'castelo':
-      tower(-7, 5, 12); tower(7, 5, 12); g.fillRect(-5, -8, 10, 8); tower(0, 6, 17)
-      g.fillStyle = PAPER; g.beginPath(); g.arc(0, 0, 2, Math.PI, 0); g.fill()
-      g.fillStyle = INK; g.beginPath(); g.moveTo(0, -20); g.lineTo(0, -27); g.stroke()
-      g.beginPath(); g.moveTo(0, -27); g.lineTo(5, -25); g.lineTo(0, -23); g.fill()
-      g.beginPath(); g.moveTo(-13, 1); g.lineTo(13, 1); g.stroke()
-      break
-    case 'torre':
-      g.beginPath(); g.moveTo(-4, 0); g.lineTo(-3, -18); g.lineTo(3, -18); g.lineTo(4, 0); g.closePath(); g.fill()
-      g.beginPath(); g.moveTo(-5, -18); g.lineTo(0, -26); g.lineTo(5, -18); g.closePath(); g.fill()
-      g.fillStyle = PAPER; g.fillRect(-1, -14, 2, 3)
-      break
-    case 'ruina':
-      g.lineWidth = 1.6
-      g.beginPath(); g.moveTo(-9, 0); g.lineTo(-9, -10); g.moveTo(-4, 0); g.lineTo(-4, -14); g.lineTo(-1, -12); g.moveTo(3, 0); g.lineTo(3, -7); g.moveTo(8, 0); g.lineTo(8, -11)
-      g.moveTo(-12, 1); g.lineTo(12, 1); g.stroke()
-      g.fillRect(-7, -1, 3, 1.5); g.fillRect(5, -2, 2, 2)
-      break
-    case 'porto':
-      g.beginPath(); g.arc(0, -3, 6, 0.2, Math.PI - 0.2); g.stroke()
-      g.beginPath(); g.moveTo(0, 3); g.lineTo(0, -13); g.moveTo(-4, -9); g.lineTo(4, -9); g.stroke()
-      g.beginPath(); g.arc(0, -14.5, 1.8, 0, Math.PI * 2); g.stroke()
-      break
-    case 'navio':
-      g.beginPath(); g.moveTo(-12, -2); g.quadraticCurveTo(0, 6, 12, -2); g.lineTo(-12, -2); g.fillStyle = INK; g.fill()
-      g.beginPath(); g.moveTo(0, -2); g.lineTo(0, -22); g.stroke()
-      g.beginPath(); g.moveTo(1, -20); g.quadraticCurveTo(10, -13, 1, -5); g.closePath(); g.fillStyle = PAPER; g.fill(); g.stroke()
-      g.beginPath(); g.moveTo(-1, -18); g.quadraticCurveTo(-8, -12, -1, -6); g.closePath(); g.fill(); g.stroke()
-      g.lineWidth = 0.7; g.beginPath(); g.moveTo(-15, 2); g.quadraticCurveTo(-10, 0, -6, 2); g.moveTo(6, 2); g.quadraticCurveTo(10, 0, 15, 2); g.stroke()
-      break
-    case 'monstro':
-      g.lineWidth = 1.5
-      g.beginPath(); g.moveTo(-22, 0); g.bezierCurveTo(-18, -10, -12, -10, -9, 0); g.stroke()
-      g.beginPath(); g.moveTo(-4, 0); g.bezierCurveTo(0, -12, 6, -12, 9, 0); g.stroke()
-      g.beginPath(); g.moveTo(12, 0); g.bezierCurveTo(14, -8, 20, -12, 24, -9); g.quadraticCurveTo(26, -6, 22, -5); g.stroke()
-      g.beginPath(); g.arc(22.5, -8.5, 0.8, 0, Math.PI * 2); g.fill()
-      g.lineWidth = 0.7
-      for (const x of [-24, -12, -7, 10]) { g.beginPath(); g.moveTo(x, 1.5); g.quadraticCurveTo(x + 3, 0, x + 6, 1.5); g.stroke() }
-      break
-  }
-  if (s.name) {
-    g.font = `italic 500 13px "EB Garamond", serif`
-    g.textAlign = 'center'; g.textBaseline = 'top'
-    g.lineWidth = 3.5; g.strokeStyle = 'rgba(241,230,203,0.85)'; g.strokeText(s.name, 0, 7)
-    g.fillStyle = INK; g.fillText(s.name, 0, 7)
-  }
-  if (sel) { g.strokeStyle = '#b8381f'; g.lineWidth = 1.2; g.setLineDash([3, 3]); g.strokeRect(-26, -30, 52, 52); g.setLineDash([]) }
+  g.translate(s.x, s.y); g.rotate(((s.rot ?? 0) * Math.PI) / 180)
+  g.imageSmoothingQuality = 'high'
+  drawSprite(g, spriteOf(s), 0, 0, s.size ?? 1, px, color)
+  if (sel) { g.strokeStyle = '#b8381f'; g.lineWidth = 1.2; g.setLineDash([3, 3]); g.strokeRect(b.x - s.x - 3, b.y - s.y - 3, b.w + 6, b.h + 6); g.setLineDash([]) }
+  g.restore()
+}
+export function drawSymbolName(g: CanvasRenderingContext2D, s: MapSymbol, y = nameY(s)) {
+  if (!s.name) return
+  g.save()
+  g.font = `italic 600 14px "EB Garamond", serif`
+  g.textAlign = 'center'; g.textBaseline = 'top'; g.lineJoin = 'round'
+  g.lineWidth = 3.5; g.strokeStyle = 'rgba(246,238,216,0.92)'; g.strokeText(s.name, s.x, s.y + y)
+  g.fillStyle = INK; g.fillText(s.name, s.x, s.y + y)
   g.restore()
 }
 
@@ -261,7 +285,7 @@ export function labelBox(g: CanvasRenderingContext2D, l: MapLabel) {
   for (const ch of t) w += g.measureText(ch).width + f.spacing
   return { w: w - f.spacing, h: l.size, text: t, f }
 }
-function drawLabel(g: CanvasRenderingContext2D, l: MapLabel, sel: boolean) {
+export function drawLabel(g: CanvasRenderingContext2D, l: MapLabel, sel: boolean) {
   const { w, text, f } = labelBox(g, l)
   g.save()
   g.translate(l.x, l.y); g.rotate((l.rot * Math.PI) / 180)
@@ -279,7 +303,7 @@ function drawLabel(g: CanvasRenderingContext2D, l: MapLabel, sel: boolean) {
   g.restore()
 }
 
-function drawPath(g: CanvasRenderingContext2D, p: MapPath, sel: boolean, color = true) {
+export function drawPath(g: CanvasRenderingContext2D, p: MapPath, sel: boolean, color = true) {
   if (p.pts.length < 2) return
   const pts = chaikinOpen(p.pts, 3)
   g.save()
@@ -391,6 +415,20 @@ export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, '
   vg.addColorStop(0, pal.glow); vg.addColorStop(1, pal.edge)
   g.fillStyle = vg; g.fillRect(0, 0, W, H)
 
+  // ondas de mar aberto, onde não há nome, símbolo nem enfeite
+  if (d.opts.ondas !== false && geo.waves.length) {
+    const busy: [number, number, number, number][] = d.symbols.map((s) => { const b = symbolBox(s); return [b.x, b.y, b.x + b.w, b.y + b.h + 20] })
+    for (const l of d.labels) { const b = labelBox(g, l), r = Math.abs(Math.sin((l.rot * Math.PI) / 180)) * b.w / 2; busy.push([l.x - b.w / 2, l.y - b.h - r, l.x + b.w / 2, l.y + b.h + r]) }
+    if (d.opts.rosa) busy.push([W - 230, H - 330, W - 70, H - 150])
+    if (d.opts.escala) busy.push([W - 320, H - 100, W - 60, H - 40])
+    if (d.opts.titulo && o.name) busy.push([40, 40, 130 + o.name.length * 30, 110])
+    for (const w of geo.waves) {
+      const hw = (w.s.w * w.k) / 2, top = w.y - w.s.ay * w.k
+      if (busy.some((b) => w.x + hw > b[0] - 8 && w.x - hw < b[2] + 8 && w.y > b[1] - 6 && top < b[3] + 6)) continue
+      drawSprite(g, w.s, w.x, w.y, w.k, view.scale, pal === COLOR)
+    }
+  }
+
   // ondas do litoral
   g.lineJoin = 'round'
   g.strokeStyle = pal.ripple1; g.lineWidth = 0.9; g.stroke(geo.ripple1)
@@ -401,7 +439,8 @@ export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, '
   // rios: a mesma água do mar, só que rasa (mais clara), por baixo da terra
   if (geo.shallow) {
     g.fillStyle = pal.river; g.fill(geo.shallow, 'evenodd')
-    if (geo.shore) { g.save(); g.clip(geo.shallow, 'evenodd'); g.strokeStyle = pal.shore; g.lineWidth = 0.8; g.stroke(geo.shore); g.restore() }
+    if (geo.shore) { g.save(); g.clip(geo.shallow, 'evenodd'); g.strokeStyle = pal.shore; g.lineWidth = 0.8; g.stroke(geo.shore)
+      g.strokeStyle = 'rgba(43,59,60,0.6)'; g.lineWidth = 0.7; g.setLineDash([15, 9, 6, 14]); g.stroke(geo.shore); g.restore() }
   }
   g.fillStyle = pal.land; g.fill(geo.land, 'evenodd')
   g.save(); g.clip(geo.land, 'evenodd')
@@ -410,6 +449,10 @@ export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, '
     if (c) { g.globalAlpha = c[1]; g.fillStyle = c[0]; g.fill(t.path, 'evenodd') }
   }
   g.globalAlpha = 1
+  if (geo.bank) {
+    g.strokeStyle = INK; g.lineWidth = 0.75; g.stroke(geo.bank.ticks)
+    g.fillStyle = 'rgba(90,64,34,0.8)'; g.fill(geo.bank.dots)
+  }
   g.restore()
 
   // grão do papel por cima de tudo que é chão
@@ -422,6 +465,8 @@ export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, '
   // rios por baixo dos carimbos
   for (const p of d.paths) if (p.kind === 'rio') drawPath(g, p, o.selected === p.id, pal === COLOR)
 
+  for (const s of d.symbols) if (s.kind === 'trecho') drawSymbol(g, s, o.selected === s.id, view.scale, pal === COLOR)
+
   // carimbos (só os visíveis)
   const vx0 = view.ox - 40, vy0 = view.oy - 10, vx1 = view.ox + cw / view.scale + 40, vy1 = view.oy + ch / view.scale + 60
   for (const s of geo.stamps) {
@@ -431,7 +476,9 @@ export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, '
 
   for (const p of d.paths) if (p.kind !== 'rio') drawPath(g, p, o.selected === p.id)
   if (o.draft) drawPath(g, o.draft, false)
-  for (const s of d.symbols) drawSymbol(g, s, o.selected === s.id)
+  const syms = d.symbols.filter((s) => s.kind !== 'trecho').sort((a, b) => a.y - b.y)
+  for (const s of syms) drawSymbol(g, s, o.selected === s.id, view.scale, pal === COLOR)
+  for (const s of syms) drawSymbolName(g, s)
   for (const l of d.labels) drawLabel(g, l, o.selected === l.id)
 
   if (d.opts.rosa) drawRose(g, W - 150, H - 230, 70)
@@ -445,27 +492,10 @@ export function renderToCanvas(geo: Geo, d: Omit<MapDraw, 'cells'>, name: string
   const c = document.createElement('canvas')
   c.width = px; c.height = Math.round((px * H) / W)
   const g = c.getContext('2d')!
-  const dd = withOverlays ? d : { ...d, labels: [], symbols: [], opts: { moldura: false, rosa: false, escala: false, titulo: false, cor: d.opts.cor } }
+  const dd = withOverlays ? d : { ...d, labels: [], symbols: [], opts: { moldura: false, rosa: false, escala: false, titulo: false, cor: d.opts.cor, ondas: d.opts.ondas } }
   render(g, geo, dd, { scale: px / W, ox: 0, oy: 0 }, { name })
   return c
 }
 
-export const DEFAULT_OPTS: MapOptions = { moldura: true, rosa: true, escala: true, titulo: true, cor: true }
+export const DEFAULT_OPTS: MapOptions = { moldura: true, rosa: true, escala: true, titulo: true, cor: true, ondas: true }
 export const brushLabel = (t: number) => BRUSHES.find((b) => b.id === t)?.label ?? ''
-
-/** Altura do terreno por célula (para a visão 3D). */
-export function heights(cells: Uint8Array): Float32Array {
-  const base: Record<number, number> = { 0: -0.5, 1: 0.12, 2: 0.2, 3: 1.25, 4: 0.45, 5: 0.3, 6: 1.5, 7: 0.14, 8: 0.06, 9: 0.18, 10: -0.14 }
-  const fw = GW + 2
-  const f = new Float32Array(fw * (GH + 2))
-  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) f[(j + 1) * fw + i + 1] = base[cells[j * GW + i]] ?? 0
-  // suaviza e põe rugosidade nos picos
-  const b = blur(f, 1, 2)
-  for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
-    const k = (j + 1) * fw + i + 1
-    const t = cells[j * GW + i]
-    const rough = t === T.MONTANHA || t === T.VULCAO ? hash(i, j, 77) * 0.55 : t === T.COLINAS ? hash(i, j, 78) * 0.12 : 0
-    b[k] += rough
-  }
-  return blur(b, 1, 1)
-}

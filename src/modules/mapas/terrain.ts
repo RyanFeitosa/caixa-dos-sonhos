@@ -18,7 +18,7 @@ export type T = (typeof T)[keyof typeof T]
 
 export interface Brush { id: T; label: string; hint: string; swatch: string }
 export const BRUSHES: Brush[] = [
-  { id: T.AGUA, label: 'Mar', hint: 'Mares, baías e lagos fundos (também apaga terra)', swatch: '#d4c39c' },
+  { id: T.AGUA, label: 'Mar', hint: 'Mares, baías e lagos fundos; em mar aberto surgem ondas', swatch: '#d4c39c' },
   { id: T.RIO, label: 'Rio', hint: 'Igual ao mar, só que raso: abre rios e lagoas na terra e deságua sozinho no mar', swatch: '#e2d5b1' },
   { id: T.TERRA, label: 'Terra', hint: 'Desenha continentes e ilhas; sobre detalhes, limpa', swatch: '#f1e6cb' },
   { id: T.FLORESTA, label: 'Floresta', hint: 'Pinheiros a pena, soltos ou em bosque', swatch: '#cfc59c' },
@@ -26,7 +26,7 @@ export const BRUSHES: Brush[] = [
   { id: T.COLINAS, label: 'Colinas', hint: 'Morros arredondados com capim', swatch: '#ddd0ac' },
   { id: T.GELO, label: 'Neve', hint: 'Terras geladas com montes de neve', swatch: '#e9eeec' },
   { id: T.VULCAO, label: 'Vulcão', hint: 'Crateras com fumaça', swatch: '#a8644c' },
-  { id: T.DESERTO, label: 'Deserto', hint: 'Areia pontilhada e dunas', swatch: '#ecd7a2' },
+  { id: T.DESERTO, label: 'Deserto', hint: 'Dunas e areia pontilhada', swatch: '#ecd7a2' },
   { id: T.PANTANO, label: 'Pântano', hint: 'Taboas, juncos e poças', swatch: '#c9c9a0' },
   { id: T.FOGO, label: 'Fogo', hint: 'Terras em chamas, fogueiras e fumaça', swatch: '#d9774e' },
 ]

@@ -9,7 +9,7 @@
 .mp-h { font: 600 11px/1 Inter, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
 .mp-hint { margin: 0; font-size: 12.5px; color: var(--ink-faint); line-height: 1.45; }
 .mp-toolgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-.mp-tool { display: grid; justify-items: center; gap: 4px; padding: 8px 2px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink-soft); cursor: pointer; font: 500 10.5px/1 Inter, sans-serif; }
+.mp-tool { display: grid; justify-items: center; gap: 4px; padding: 8px 2px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink-soft); cursor: pointer; font: 500 10px/1 Inter, sans-serif; letter-spacing: -0.01em; }
 .mp-tool:hover { color: var(--ink); border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
 .mp-tool.on { background: var(--gold-soft); color: var(--ink); border-color: var(--gold); }
 .mp-tool svg { color: var(--gold); }
@@ -19,7 +19,14 @@
 .mp-brush img { width: 28px; height: 28px; flex: none; border-radius: 50%; }
 .mp-brush:hover { border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
 .mp-brush.on { background: var(--gold-soft); border-color: var(--gold); }
-.mp-range { display: grid; grid-template-columns: auto minmax(0, 1fr) 30px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-soft); }
+.mp-syms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.mp-sym { display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; padding: 5px 3px 7px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; font: 500 11px/1.15 Inter, sans-serif; text-align: center; }
+/* papel claro atrás do desenho: o traço a tinta some nos temas escuros */
+.mp-sym img { width: 100%; height: 44px; object-fit: contain; padding: 2px; border-radius: 8px; background: #efe4c6; }
+.mp-sym:hover { border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
+.mp-sym.on { background: var(--gold-soft); border-color: var(--gold); }
+.mp-tool:focus-visible, .mp-brush:focus-visible, .mp-sym:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.mp-range { display: grid; grid-template-columns: auto minmax(0, 1fr) 38px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-soft); }
 .mp-range input { width: 100%; accent-color: var(--gold); }
 .mp-range b { font-weight: 600; text-align: right; font-size: 12px; }
 .mp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -31,11 +38,14 @@
 .mp-steps { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; color: var(--ink-soft); line-height: 1.4; }
 .mp-steps b { color: var(--ink); font-weight: 600; }
 
-.mp-center { display: grid; gap: 10px; min-width: 0; }
+.mp-center { container-type: inline-size; display: grid; gap: 10px; min-width: 0; }
 .mp-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 18px; }
-.mp-name { max-width: 280px; font-family: 'Cinzel', serif; }
+.mp-bar .row { gap: 6px; }
+.mp-bar .pill:not(.icon) { padding-inline: 12px; }
+@container (max-width: 640px) { .mp-bar .mp-long { display: none; } .mp-name { max-width: none; } }
+.mp-name { flex: 1 1 170px; width: auto; min-width: 0; max-width: 320px; font-family: 'Cinzel', serif; }
 .mp-stage {
-  position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: calc(100svh - 190px); min-height: 320px;
+  position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: calc(100svh - 190px - var(--dock-h, 0px)); min-height: 320px;
   border-radius: 18px; overflow: hidden; background: #1b140f; touch-action: none; user-select: none;
   box-shadow: 0 24px 60px rgba(0,0,0,.35); border: 1px solid var(--line);
 }
@@ -101,3 +111,6 @@
 .im-list i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .im-list span { min-width: 0; overflow-wrap: anywhere; }
 .im-list small { display: block; font-size: 11.5px; font-weight: 400; color: var(--ink-faint); }
+
+/* o aviso é só leitura: não pode engolir o toque no mapa que está embaixo dele */
+.toast { pointer-events: none; }
