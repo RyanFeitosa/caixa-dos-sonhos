@@ -3,7 +3,7 @@
 .en-cab p { margin: 0; }
 .en .module-head { margin-bottom: 14px; }
 
-.en-vazio { max-width: 560px; margin: 10vh auto; text-align: center; }
+.en-vazio { max-width: 600px; margin: 8vh auto; padding: 38px 28px 34px; border: 1px solid var(--line); border-radius: 20px; background: var(--bg-2); text-align: center; }
 .en-vazio h2 { font-size: clamp(24px, 3vw, 34px); margin: 0 0 10px; text-wrap: balance; }
 .en-vazio p { color: var(--ink-soft); margin: 0 0 20px; }
 .en-vazio .row { justify-content: center; }

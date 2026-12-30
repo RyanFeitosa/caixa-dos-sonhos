@@ -61,6 +61,7 @@
 .ms-guard.tem { color: var(--ink); border-color: var(--crimson); }
 .ms-stage { container-type: inline-size; }
 @container (max-width: 700px) { .ms-status .opc { display: none; } }
+@container (max-width: 640px) { .ms-status { gap: 11px; } .ms-status .ms-saved { display: none; } .bt { min-width: 29px; padding: 0 4px; } .bt-sep { margin: 0; } .bt-status { margin-left: 2px; padding: 0 8px; } }
 @container (max-width: 480px) { .ms-status .ms-saved { display: none; } .ms-status { justify-content: flex-start; } }
 
 /* blocos de anotação */

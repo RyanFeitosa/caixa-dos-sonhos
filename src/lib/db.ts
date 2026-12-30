@@ -48,6 +48,8 @@ export interface LayoutSettings {
   dropCap: boolean
   chapterOrnament: boolean
   paragraphSpacing: number
+  /** Evita que a primeira ou a última linha de um parágrafo fique sozinha na página. */
+  keepLines?: boolean
 }
 
 export interface Book extends Base {

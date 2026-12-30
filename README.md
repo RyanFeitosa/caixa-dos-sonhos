@@ -37,7 +37,7 @@ src/
     diagramacao/   paginação real (mede o texto), prévia do livro aberto, capa com lombada calculada, PDF e EPUB
     progresso/     metas, últimos 14 dias, capítulos, arcos narrativos, histórico
     manuscrito/    editor com formatação literária automática, capítulos, modo foco, importação .docx, assistente
-    roteiro/       quadro kanban e mural de cortiça arrastáveis
+    roteiro/       Enredo: quadros de cards e fios (tabela plots), cenas em etapas e mural de cortiça
     musica/        player flutuante global, arquivos locais (guardados no IndexedDB), Spotify, faixa por capítulo
     reservado/     posições 8, 9 e 10
 ```

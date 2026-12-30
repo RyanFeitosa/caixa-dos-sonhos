@@ -93,7 +93,7 @@ interface CardProps {
 function Cresce({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'value'>) {
   const ref = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => { const t = ref.current!; t.style.height = '0'; t.style.height = `${t.scrollHeight}px` }, [value])
-  return <textarea ref={ref} rows={1} value={value} onChange={(e) => onChange(e.target.value)} {...rest} />
+  return <textarea ref={ref} rows={1} value={value} onChange={(e) => onChange(e.target.value)} onFocus={(e) => { const n = e.target.value.length; e.target.setSelectionRange(n, n) }} {...rest} />
 }
 
 const Card = memo(function Card({ c, ent, evento, on, alvo, edit, onText, onQuando }: CardProps) {
