@@ -24,7 +24,7 @@ export function plainFromHtml(html: string): string {
   return [...doc.body.firstElementChild!.querySelectorAll('p')].map((p) => p.textContent ?? '').join('\n')
 }
 
-const STOP = new Set(strip(`a o as os um uma uns umas de da do das dos em na no nas nos por pela pelo pelas pelos para pra com sem sob sobre
+export const STOP = new Set(strip(`a o as os um uma uns umas de da do das dos em na no nas nos por pela pelo pelas pelos para pra com sem sob sobre
 entre ate até após apos ante contra desde que quem qual quais cujo cuja e ou mas nem se como quando onde porque porém porem pois
 então entao também tambem já ja não nao sim só so mais menos muito muita muitos muitas pouco pouca tão tao tanto tanta todo toda todos todas
 este esta estes estas esse essa esses essas aquele aquela aqueles aquelas isto isso aquilo ele ela eles elas eu tu você voce vocês voces nós nos vós
@@ -148,7 +148,7 @@ export function nameForms(c: Character): string[] {
   const out = new Set<string>()
   const full = c.name.trim()
   if (full) out.add(full)
-  for (const part of full.split(/\s+/)) if (part.length >= 3) out.add(part)
+  for (const part of full.split(/\s+/)) if (part.length >= 3 && !STOP.has(strip(part))) out.add(part)
   for (const a of c.aliases ?? []) if (a.trim().length >= 2) out.add(a.trim())
   return [...out]
 }

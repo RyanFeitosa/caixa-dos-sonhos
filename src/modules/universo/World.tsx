@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { takeOpenItem } from '../../lib/mundo'
 import { repos } from '../../lib/repository'
 import type { Place, TimelineEvent, WorldRule } from '../../lib/db'
 import { Empty, Field, Pill, Sheet, readImage } from '../../components/ui'
@@ -11,11 +12,13 @@ type P = { bookId: string; ownerId: string }
 export function Places({ bookId, ownerId }: P) {
   const list = useLiveQuery(() => repos.places.listByBook(bookId), [bookId])
   const [edit, setEdit] = useState<Place | null>(null)
+  // vindo do Manuscrito ("Abrir ficha")
+  useEffect(() => { const it = list && takeOpenItem(list); if (it) setEdit(it) }, [list])
   if (!list) return null
   const add = async () => setEdit(await repos.places.create(ownerId, { bookId, name: 'Novo local', kind: '', description: '', image: null }))
   const save = async () => {
     if (!edit) return
-    await repos.places.update(edit.id, { name: edit.name.trim() || 'Sem nome', kind: edit.kind, description: edit.description, image: edit.image })
+    await repos.places.update(edit.id, { name: edit.name.trim() || 'Sem nome', kind: edit.kind, description: edit.description, image: edit.image, aliases: (edit.aliases ?? []).map((a) => a.trim()).filter(Boolean) })
     setEdit(null)
   }
   return (
@@ -45,6 +48,7 @@ export function Places({ bookId, ownerId }: P) {
             </label>
             <Field label="Nome"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
             <Field label="Tipo"><input className="input" value={edit.kind ?? ''} onChange={(e) => setEdit({ ...edit, kind: e.target.value })} placeholder="Reino, cidade, floresta…" /></Field>
+            <Field label="Também citado como"><input className="input" value={(edit.aliases ?? []).join(',')} onChange={(e) => setEdit({ ...edit, aliases: e.target.value.split(',') })} placeholder="Outros nomes, separados por vírgulas" /></Field>
             <Field label="Descrição"><textarea className="textarea" rows={7} value={edit.description ?? ''} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
             <div className="spread"><Pill variant="primary" onClick={save}>Salvar</Pill><Pill variant="danger" size="small" onClick={async () => { await repos.places.remove(edit.id); setEdit(null) }}>Excluir</Pill></div>
           </>

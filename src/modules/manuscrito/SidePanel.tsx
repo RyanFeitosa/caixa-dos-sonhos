@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { Chapter } from '../../lib/db'
 import type { Issue } from '../../lib/guardian'
 import { repos } from '../../lib/repository'
 
-export type PanelTab = 'notas' | 'resumo' | 'guardiao'
+export type PanelTab = 'mundo' | 'notas' | 'resumo' | 'guardiao'
 
 function AutoText({ chapter, field, placeholder }: { chapter: Chapter; field: 'notes' | 'summary'; placeholder: string }) {
   const [v, setV] = useState(chapter[field] ?? '')
@@ -30,7 +30,7 @@ function IssueCard({ i, chapterTitle, onSee, onDismiss }: { i: Issue; chapterTit
 }
 
 /** Painel ao lado do capítulo: anotações, resumo e os Olhos do Guardião. */
-export function SidePanel({ tab, setTab, chapter, chapters, issues, repeated, onSee, onDismiss, onShowWord, onClose, scanning }: {
+export function SidePanel({ tab, setTab, chapter, chapters, issues, repeated, onSee, onDismiss, onShowWord, onClose, scanning, mundo }: {
   tab: PanelTab
   setTab: (t: PanelTab) => void
   chapter: Chapter
@@ -42,6 +42,8 @@ export function SidePanel({ tab, setTab, chapter, chapters, issues, repeated, on
   onShowWord: (key: string) => void
   onClose: () => void
   scanning: boolean
+  /** Conteúdo da aba Mundo (fichas do Universo ao lado do texto). */
+  mundo: ReactNode
 }) {
   const here = issues.filter((i) => i.chapterId === chapter.id)
   const other = issues.filter((i) => i.chapterId !== chapter.id)
@@ -53,10 +55,12 @@ export function SidePanel({ tab, setTab, chapter, chapters, issues, repeated, on
         <button className="iconbtn" onClick={onClose} aria-label="Fechar painel">›</button>
       </div>
       <div className="seg" style={{ margin: '12px 0' }}>
-        <button className={tab === 'notas' ? 'on' : ''} onClick={() => setTab('notas')}>Anotações</button>
+        <button className={tab === 'mundo' ? 'on' : ''} onClick={() => setTab('mundo')}>Mundo</button>
+        <button className={tab === 'notas' ? 'on' : ''} onClick={() => setTab('notas')}>Notas</button>
         <button className={tab === 'resumo' ? 'on' : ''} onClick={() => setTab('resumo')}>Resumo</button>
         <button className={tab === 'guardiao' ? 'on' : ''} onClick={() => setTab('guardiao')}>Guardião{issues.length ? <i className="badge">{issues.length}</i> : null}</button>
       </div>
+      {tab === 'mundo' && mundo}
       {tab === 'notas' && (
         <>
           <AutoText chapter={chapter} field="notes" placeholder="Lembretes para este capítulo: o que falta, o que mudar, ideias soltas…" />

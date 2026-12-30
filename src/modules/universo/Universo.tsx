@@ -6,6 +6,7 @@ import { repos } from '../../lib/repository'
 import { Empty, ModuleHead, Tabs } from '../../components/ui'
 import { Places, Rules, Timeline } from './World'
 import { Maps } from './Maps'
+import { Fichas } from './Fichas'
 import { Quadro } from './Quadro'
 import { Ficha } from './Ficha'
 import { Enciclopedia, Glance, NO_GROUP, UNCITED } from './Enciclopedia'
@@ -13,7 +14,7 @@ import { chapterTexts, citations } from './citations'
 const Cartografia = lazy(() => import('../mapas/Mapas'))
 const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
 
-type Tab = 'personagens' | 'grupos' | 'locais' | 'linguas' | 'relacoes' | 'tempo' | 'mapas' | 'regras'
+type Tab = 'personagens' | 'grupos' | 'locais' | 'fichas' | 'linguas' | 'relacoes' | 'tempo' | 'mapas' | 'regras'
 const TAB_KEY = 'cds:uni-aba'
 
 export default function Universo() {
@@ -27,6 +28,7 @@ export default function Universo() {
   const chars = useLiveQuery(() => repos.characters.listByBook(bookId), [bookId])
   const chapters = useLiveQuery(() => repos.chapters.listByBook(bookId), [bookId])
   const nPlaces = useLiveQuery(() => repos.places.listByBook(bookId).then((x) => x.length), [bookId])
+  const nEntries = useLiveQuery(() => repos.entries.listByBook(bookId).then((x) => x.length), [bookId])
   const nLangs = useLiveQuery(() => repos.languages.listByBook(bookId).then((x) => x.length), [bookId])
   const rels = useLiveQuery(() => repos.relations.listByBook(bookId), [bookId])
   const nEvents = useLiveQuery(() => repos.timeline.listByBook(bookId).then((x) => x.length), [bookId])
@@ -61,6 +63,7 @@ export default function Universo() {
     { id: 'personagens', label: 'Personagens', n: chars.length, sec: 'Enciclopédia' },
     { id: 'grupos', label: 'Grupos', n: groups.length },
     { id: 'locais', label: 'Locais', n: nPlaces },
+    { id: 'fichas', label: 'Objetos e criaturas', n: nEntries },
     { id: 'linguas', label: 'Línguas', n: nLangs },
     { id: 'relacoes', label: 'Relações', n: rels.length, sec: 'Mundo' },
     { id: 'tempo', label: 'Linha do tempo', n: nEvents },
@@ -100,6 +103,7 @@ export default function Universo() {
           {tab === 'grupos' && <Groups chars={chars} groups={groups} onPick={(g) => { setTab('personagens'); setFilter(g) }} onAdd={(g) => add(g)} />}
           {tab === 'relacoes' && <Quadro bookId={bookId} ownerId={ownerId} bookTitle={book.title} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} />}
           {tab === 'locais' && <Places bookId={bookId} ownerId={ownerId} />}
+          {tab === 'fichas' && <Fichas bookId={bookId} ownerId={ownerId} />}
           {tab === 'linguas' && <Suspense fallback={<p className="muted">Abrindo as Línguas…</p>}><Linguas bookId={bookId} ownerId={ownerId} /></Suspense>}
           {tab === 'tempo' && <Timeline bookId={bookId} ownerId={ownerId} />}
           {tab === 'mapas' && <MapsTab bookId={bookId} ownerId={ownerId} />}
