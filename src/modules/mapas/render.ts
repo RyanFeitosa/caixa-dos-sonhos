@@ -1,5 +1,5 @@
 import { BRUSHES, CELL, GH, GW, H, T, W, blur, chaikin, chaikinOpen, contours, hash, indicator, isLand, loopsPath } from './terrain'
-import { INK, PAPER, RIVER, drawSprite, sprites, type Sprite } from './sprites'
+import { COLOR, INK, PAPER, SEPIA, drawSprite, sprites, type Sprite } from './sprites'
 
 /* ---------- dados do mapa ---------- */
 export type LabelStyle = 'reino' | 'regiao' | 'mar' | 'cidade'
@@ -8,7 +8,7 @@ export type SymbolKind = 'cidade' | 'capital' | 'castelo' | 'torre' | 'ruina' | 
 export interface MapSymbol { id: string; x: number; y: number; kind: SymbolKind; name: string; placeId?: string | null }
 export type PathKind = 'rio' | 'estrada' | 'fronteira'
 export interface MapPath { id: string; kind: PathKind; pts: [number, number][] }
-export interface MapOptions { moldura: boolean; rosa: boolean; escala: boolean; titulo: boolean }
+export interface MapOptions { moldura: boolean; rosa: boolean; escala: boolean; titulo: boolean; /** Mapa colorido; desligado, só a pena em sépia. */ cor: boolean }
 export interface MapDraw { v: 1; cells: string; labels: MapLabel[]; symbols: MapSymbol[]; paths: MapPath[]; opts: MapOptions }
 
 export const SYMBOLS: { id: SymbolKind; label: string }[] = [
@@ -23,14 +23,11 @@ export const LABEL_STYLES: { id: LabelStyle; label: string; size: number }[] = [
 type Stamp = { s: Sprite; x: number; y: number; k: number }
 export interface Geo {
   land: Path2D; coast: Path2D; shallow: Path2D | null; shore: Path2D | null; ripple1: Path2D; ripple2: Path2D
-  tints: { path: Path2D; fill: string; alpha: number }[]
+  tints: { path: Path2D; t: number }[]
   stamps: Stamp[]
 }
 
-const TINT: Partial<Record<T, [string, number]>> = {
-  [T.GELO]: ['#f3f6f4', 0.95], [T.DESERTO]: ['#ecd49a', 0.6], [T.PANTANO]: ['#c5c79a', 0.45],
-  [T.FOGO]: ['#e0905e', 0.45], [T.VULCAO]: ['#a98a74', 0.35], [T.FLORESTA]: ['#d9d0a6', 0.35],
-}
+const TINTED = [...new Set([...Object.keys(COLOR.tints), ...Object.keys(SEPIA.tints)])].map(Number)
 
 /**
  * Como cada pincel espalha seus carimbos: um a cada dx × dy células, com chance p.
@@ -79,11 +76,10 @@ export function buildGeo(cells: Uint8Array): Geo {
   const ripple2 = strokeLoops(contours(f2, 0.07))
 
   const tints: Geo['tints'] = []
-  for (const [k, v] of Object.entries(TINT)) {
-    const t = Number(k)
+  for (const t of TINTED) {
     if (!cells.includes(t)) continue
     const fi = blur(indicator(cells, (x) => x === t), 1, 2)
-    tints.push({ path: strokeLoops(contours(fi, 0.45)), fill: v![0], alpha: v![1] })
+    tints.push({ path: strokeLoops(contours(fi, 0.45)), t })
   }
 
   // carimbos
@@ -283,14 +279,14 @@ function drawLabel(g: CanvasRenderingContext2D, l: MapLabel, sel: boolean) {
   g.restore()
 }
 
-function drawPath(g: CanvasRenderingContext2D, p: MapPath, sel: boolean) {
+function drawPath(g: CanvasRenderingContext2D, p: MapPath, sel: boolean, color = true) {
   if (p.pts.length < 2) return
   const pts = chaikinOpen(p.pts, 3)
   g.save()
   g.lineCap = 'round'; g.lineJoin = 'round'
   if (p.kind === 'rio') {
     // traço que engrossa em direção à foz
-    g.strokeStyle = '#3d3022'
+    g.strokeStyle = color ? '#2f78a3' : '#3d3022'
     for (let i = 1; i < pts.length; i++) {
       g.lineWidth = 0.7 + (i / pts.length) * 2
       g.beginPath(); g.moveTo(pts[i - 1][0], pts[i - 1][1]); g.lineTo(pts[i][0], pts[i][1]); g.stroke()
@@ -383,32 +379,36 @@ export interface View { scale: number; ox: number; oy: number }
 export interface RenderOpts { name: string; selected?: string | null; draft?: MapPath | null }
 
 export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, 'cells'>, view: View, o: RenderOpts) {
+  const pal = d.opts.cor === false ? SEPIA : COLOR
   const cw = g.canvas.width, ch = g.canvas.height
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.fillStyle = '#1b140f'; g.fillRect(0, 0, cw, ch)
   g.setTransform(view.scale, 0, 0, view.scale, -view.ox * view.scale, -view.oy * view.scale)
 
   // mar (papel mais escuro) + vinheta + grão
-  g.fillStyle = '#d8c8a2'; g.fillRect(0, 0, W, H)
+  g.fillStyle = pal.sea; g.fillRect(0, 0, W, H)
   const vg = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, W * 0.65)
-  vg.addColorStop(0, 'rgba(255,248,230,0.25)'); vg.addColorStop(1, 'rgba(120,90,50,0.28)')
+  vg.addColorStop(0, pal.glow); vg.addColorStop(1, pal.edge)
   g.fillStyle = vg; g.fillRect(0, 0, W, H)
 
   // ondas do litoral
   g.lineJoin = 'round'
-  g.strokeStyle = 'rgba(60,45,30,0.42)'; g.lineWidth = 0.9; g.stroke(geo.ripple1)
-  g.strokeStyle = 'rgba(60,45,30,0.25)'; g.lineWidth = 0.8; g.stroke(geo.ripple2)
+  g.strokeStyle = pal.ripple1; g.lineWidth = 0.9; g.stroke(geo.ripple1)
+  g.strokeStyle = pal.ripple2; g.lineWidth = 0.8; g.stroke(geo.ripple2)
 
   // terra
-  g.strokeStyle = 'rgba(246,238,218,0.45)'; g.lineWidth = 9; g.stroke(geo.coast)
+  g.strokeStyle = pal.halo; g.lineWidth = 9; g.stroke(geo.coast)
   // rios: a mesma água do mar, só que rasa (mais clara), por baixo da terra
   if (geo.shallow) {
-    g.fillStyle = RIVER; g.fill(geo.shallow, 'evenodd')
-    if (geo.shore) { g.save(); g.clip(geo.shallow, 'evenodd'); g.strokeStyle = 'rgba(60,45,30,0.32)'; g.lineWidth = 0.8; g.stroke(geo.shore); g.restore() }
+    g.fillStyle = pal.river; g.fill(geo.shallow, 'evenodd')
+    if (geo.shore) { g.save(); g.clip(geo.shallow, 'evenodd'); g.strokeStyle = pal.shore; g.lineWidth = 0.8; g.stroke(geo.shore); g.restore() }
   }
-  g.fillStyle = PAPER; g.fill(geo.land, 'evenodd')
+  g.fillStyle = pal.land; g.fill(geo.land, 'evenodd')
   g.save(); g.clip(geo.land, 'evenodd')
-  for (const t of geo.tints) { g.globalAlpha = t.alpha; g.fillStyle = t.fill; g.fill(t.path, 'evenodd') }
+  for (const t of geo.tints) {
+    const c = pal.tints[t.t]
+    if (c) { g.globalAlpha = c[1]; g.fillStyle = c[0]; g.fill(t.path, 'evenodd') }
+  }
   g.globalAlpha = 1
   g.restore()
 
@@ -420,13 +420,13 @@ export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, '
   g.strokeStyle = INK; g.lineWidth = 2; g.stroke(geo.coast)
 
   // rios por baixo dos carimbos
-  for (const p of d.paths) if (p.kind === 'rio') drawPath(g, p, o.selected === p.id)
+  for (const p of d.paths) if (p.kind === 'rio') drawPath(g, p, o.selected === p.id, pal === COLOR)
 
   // carimbos (só os visíveis)
   const vx0 = view.ox - 40, vy0 = view.oy - 10, vx1 = view.ox + cw / view.scale + 40, vy1 = view.oy + ch / view.scale + 60
   for (const s of geo.stamps) {
     if (s.x < vx0 || s.x > vx1 || s.y < vy0 || s.y > vy1) continue
-    drawSprite(g, s.s, s.x, s.y, s.k, view.scale)
+    drawSprite(g, s.s, s.x, s.y, s.k, view.scale, pal === COLOR)
   }
 
   for (const p of d.paths) if (p.kind !== 'rio') drawPath(g, p, o.selected === p.id)
@@ -445,12 +445,12 @@ export function renderToCanvas(geo: Geo, d: Omit<MapDraw, 'cells'>, name: string
   const c = document.createElement('canvas')
   c.width = px; c.height = Math.round((px * H) / W)
   const g = c.getContext('2d')!
-  const dd = withOverlays ? d : { ...d, labels: [], symbols: [], opts: { moldura: false, rosa: false, escala: false, titulo: false } }
+  const dd = withOverlays ? d : { ...d, labels: [], symbols: [], opts: { moldura: false, rosa: false, escala: false, titulo: false, cor: d.opts.cor } }
   render(g, geo, dd, { scale: px / W, ox: 0, oy: 0 }, { name })
   return c
 }
 
-export const DEFAULT_OPTS: MapOptions = { moldura: true, rosa: true, escala: true, titulo: true }
+export const DEFAULT_OPTS: MapOptions = { moldura: true, rosa: true, escala: true, titulo: true, cor: true }
 export const brushLabel = (t: number) => BRUSHES.find((b) => b.id === t)?.label ?? ''
 
 /** Altura do terreno por célula (para a visão 3D). */
