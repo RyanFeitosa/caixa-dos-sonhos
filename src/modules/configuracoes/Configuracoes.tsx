@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import { THEMES, useWorkspace, type Theme } from '../../auth/session'
-import { usePrefs, type Accent, type Fundo, type Prefs } from '../../lib/prefs'
+import { Acentos, AjustesDoCenario, Cenarios } from '../../components/Paleta'
+import { usePrefs, type Prefs } from '../../lib/prefs'
 import { detectedLowPower } from '../../lib/perf'
 import { repos } from '../../lib/repository'
 import { setSetting } from '../../lib/repository'
@@ -23,15 +24,6 @@ const SECTIONS: { id: Sec; label: string; sub: string; Icon: typeof IconUser }[]
   { id: 'seguranca', label: 'Segurança', sub: 'Senha e bloqueio', Icon: IconShield },
   { id: 'dados', label: 'Dados e backup', sub: 'Exportar e importar', Icon: IconDatabase },
   { id: 'sobre', label: 'Sobre', sub: 'Versão e atalhos', Icon: IconInfo },
-]
-
-const ACCENTS: { id: Accent; label: string; color: string }[] = [
-  { id: 'ouro', label: 'Ouro', color: '#d6b062' }, { id: 'carmesim', label: 'Carmesim', color: '#c4343e' },
-  { id: 'esmeralda', label: 'Esmeralda', color: '#3fae7f' }, { id: 'safira', label: 'Safira', color: '#4f86e6' },
-  { id: 'ametista', label: 'Ametista', color: '#9a6ff0' }, { id: 'rosa', label: 'Rosa', color: '#e07aa3' },
-]
-const FUNDOS: { id: Fundo; label: string }[] = [
-  { id: 'paisagem', label: 'Paisagem' }, { id: 'crepusculo', label: 'Crepúsculo' }, { id: 'liso', label: 'Liso' }, { id: 'minha', label: 'Minha imagem' },
 ]
 
 function Row({ title, sub, children }: { title: string; sub?: string; children: ReactNode }) {
@@ -59,7 +51,7 @@ function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
 
 function Aparencia() {
   const { theme, setTheme } = useWorkspace()
-  const { prefs, set, customBg, setCustomBg, reset } = usePrefs()
+  const { prefs, set, reset } = usePrefs()
   const toast = useToast()
   return (
     <>
@@ -73,39 +65,10 @@ function Aparencia() {
           </button>
         ))}
       </div>
-      <Row title="Cor de destaque" sub="Botões, seleção e detalhes.">
-        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
-          {ACCENTS.map((a) => (
-            <button key={a.id} className={`accent-dot ${prefs.accent === a.id ? 'on' : ''}`} style={{ background: a.color }} onClick={() => set('accent', a.id)} aria-label={a.label} title={a.label} />
-          ))}
-        </div>
-      </Row>
-      <Row title="Fundo" sub="A paisagem atrás do app.">
-        <Seg value={prefs.fundo} onChange={(v) => set('fundo', v)} items={FUNDOS} />
-      </Row>
-      {prefs.fundo === 'minha' && (
-        <Row title="Sua imagem de fundo" sub="Fica só neste aparelho.">
-          <div className="row">
-            {customBg && <img src={customBg} alt="" className="bg-thumb" />}
-            <label className="pill small"><IconUpload width={16} /> Escolher imagem
-              <input type="file" accept="image/*" hidden onChange={async (e) => {
-                const f = e.target.files?.[0]; e.target.value = ''
-                if (!f) return
-                await setCustomBg(await readImage(f, 1920)); toast('Fundo atualizado.')
-              }} />
-            </label>
-            {customBg && <Pill size="small" variant="ghost" onClick={() => void setCustomBg(null)}>Remover</Pill>}
-          </div>
-        </Row>
-      )}
-      <Row title="Quanto o fundo aparece" sub="Mais baixo deixa os painéis mais legíveis.">
-        <input type="range" min={0} max={100} value={prefs.fundoVisivel} onChange={(e) => set('fundoVisivel', Number(e.target.value))} aria-label="Visibilidade do fundo" />
-      </Row>
-      {theme === 'glass' && (
-        <Row title="Vidro fosco" sub="Quanto os painéis desfocam o que está atrás.">
-          <Seg value={prefs.vidro} onChange={(v) => set('vidro', v)} items={[{ id: 'leve', label: 'Leve' }, { id: 'medio', label: 'Médio' }, { id: 'forte', label: 'Forte' }]} />
-        </Row>
-      )}
+      <h3 style={{ marginTop: 24 }}>Cenário</h3>
+      <Cenarios />
+      <Row title="Cor de destaque" sub="No automático, acompanha o cenário."><Acentos /></Row>
+      <AjustesDoCenario />
       <Row title="Efeitos e animações" sub={detectedLowPower() ? 'Este aparelho foi detectado como modesto: no automático, o vidro e o movimento ficam leves.' : 'No automático, o app decide pelo aparelho.'}>
         <Seg value={prefs.efeitos} onChange={(v) => set('efeitos', v)} items={[{ id: 'auto', label: 'Automático' }, { id: 'leve', label: 'Leves' }, { id: 'completo', label: 'Completos' }]} />
       </Row>

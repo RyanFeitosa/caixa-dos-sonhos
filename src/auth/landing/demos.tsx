@@ -106,7 +106,7 @@ export function ShelfDemo() {
         ))}
         <div className="ds-end" />
       </div>
-      <p className="demo-hint">Passe o mouse num livro.</p>
+      <p className="demo-hint">Passe o mouse ou toque num livro.</p>
     </div>
   )
 }

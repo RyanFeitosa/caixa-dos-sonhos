@@ -8,9 +8,9 @@ import {
   IconBrush, IconCube, IconCursor, IconDownload, IconHand, IconPin, IconPlus, IconRedo, IconText, IconTrash, IconUndo, IconMap,
 } from '../../components/icons'
 import { BRUSHES, GH, GW, H, T, W, decodeCells, encodeCells, generate, paint } from './terrain'
-import { brushPreview, loadSprites } from './sprites'
+import { RIVER_PIECES, brushPreview, loadSprites, symbolPreview } from './sprites'
 import {
-  DEFAULT_OPTS, LABEL_STYLES, SYMBOLS, buildGeo, labelBox, render, renderToCanvas,
+  DEFAULT_OPTS, LABEL_STYLES, NAMELESS, SYMBOLS, buildGeo, labelBox, onSymbol, render, renderToCanvas, symbolArt,
   type Geo, type LabelStyle, type MapDraw, type MapLabel, type MapPath, type MapSymbol, type PathKind, type SymbolKind, type View,
 } from './render'
 import '../../styles/mapas.css'
@@ -105,6 +105,7 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
     return { ...m, [b]: typeof v === 'number' ? v : v(cur) }
   }), [])
   const [symKind, setSymKind] = useState<SymbolKind>('cidade')
+  const [piece, setPiece] = useState(0)
   const [labStyle, setLabStyle] = useState<LabelStyle>('reino')
   const [sel, setSel] = useState<string | null>(null)
   const selRef = useRef(sel); selRef.current = sel
@@ -117,12 +118,17 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
 
   const previews = useMemo(() => Object.fromEntries(BRUSHES.map((b) => [b.id, brushPreview(b.id, over.opts.cor)])), [over.opts.cor])
 
+  const symPreviews = useMemo(() => Object.fromEntries(SYMBOLS.map((s) => [s.id, symbolPreview(symbolArt(s.id), 0, over.opts.cor)])) as Record<SymbolKind, string>, [over.opts.cor])
+  const pieces = useMemo(() => Array.from({ length: RIVER_PIECES }, (_, v) => symbolPreview('trecho', v, over.opts.cor)), [over.opts.cor])
+
   /* ---------- desenho ---------- */
+  /** Refaz a geometria se a grade mudou (a visão 3D não passa por `draw`). */
+  const syncGeo = () => { if (cellsDirty.current) { geo.current = buildGeo(cells.current); cellsDirty.current = false } }
   const draw = useCallback(() => {
     raf.current = 0
     const c = canvasRef.current
     if (!c) return
-    if (cellsDirty.current) { geo.current = buildGeo(cells.current); cellsDirty.current = false }
+    syncGeo()
     render(c.getContext('2d')!, geo.current, overRef.current, view.current, { name: nameRef.current, selected: selRef.current, draft: draft.current })
   }, [])
   const schedule = useCallback(() => { if (!raf.current) raf.current = requestAnimationFrame(draw) }, [draw])
@@ -149,24 +155,30 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
   }, [fit, schedule, show3d])
 
   /* ---------- salvar ---------- */
+  const flush = useCallback(() => {
+    if (!saveT.current) return
+    window.clearTimeout(saveT.current)
+    saveT.current = 0
+    syncGeo()
+    const draw: MapDraw = { ...overRef.current, cells: encodeCells(cells.current) }
+    const image = renderToCanvas(geo.current, overRef.current, nameRef.current, 1200).toDataURL('image/webp', 0.82)
+    void repos.maps.update(map.id, { draw, image, name: nameRef.current } as Partial<WorldMap>, { silent: true })
+  }, [map.id])
   const save = useCallback(() => {
     window.clearTimeout(saveT.current)
-    saveT.current = window.setTimeout(() => {
-      const draw: MapDraw = { ...overRef.current, cells: encodeCells(cells.current) }
-      const image = renderToCanvas(geo.current, overRef.current, nameRef.current, 1200).toDataURL('image/webp', 0.82)
-      void repos.maps.update(map.id, { draw, image, name: nameRef.current } as Partial<WorldMap>, { silent: true })
-    }, 1200)
-  }, [map.id])
-  useEffect(() => () => {
-    // salva na hora ao sair
-    window.clearTimeout(saveT.current)
-    const draw: MapDraw = { ...overRef.current, cells: encodeCells(cells.current) }
-    void repos.maps.update(map.id, { draw, name: nameRef.current } as Partial<WorldMap>, { silent: true })
-  }, [map.id])
+    saveT.current = window.setTimeout(flush, 1200)
+  }, [flush])
+  // salva na hora ao sair do mapa ou ao mandar o app para segundo plano, se houver algo por salvar
+  useEffect(() => {
+    const hide = () => { if (document.visibilityState === 'hidden') flush() }
+    document.addEventListener('visibilitychange', hide)
+    window.addEventListener('pagehide', flush)
+    return () => { document.removeEventListener('visibilitychange', hide); window.removeEventListener('pagehide', flush); flush() }
+  }, [flush])
 
   const snapshot = (): Snap => ({ cells: cells.current.slice(), over: structuredClone(overRef.current) })
   const pushUndo = () => { undo.current.push(snapshot()); if (undo.current.length > 40) undo.current.shift(); redo.current = []; bump((n) => n + 1) }
-  const restore = (s: Snap) => { cells.current = s.cells; cellsDirty.current = true; setOver(s.over); setGeoVer((v) => v + 1); schedule(); save() }
+  const restore = (s: Snap) => { cells.current = s.cells; cellsDirty.current = true; syncGeo(); setOver(s.over); overRef.current = s.over; setGeoVer((v) => v + 1); schedule(); save() }
   const doUndo = () => { const s = undo.current.pop(); if (!s) return; redo.current.push(snapshot()); restore(s); bump((n) => n + 1) }
   const doRedo = () => { const s = redo.current.pop(); if (!s) return; undo.current.push(snapshot()); restore(s); bump((n) => n + 1) }
   const setOverAndSave = (f: (o: Over) => Over) => { setOver((o) => { const n = f(o); overRef.current = n; return n }); save() }
@@ -187,9 +199,20 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
       const l = o.labels[i]; const b = labelBox(g, l)
       if (Math.abs(x - l.x) < b.w / 2 + 6 && Math.abs(y - l.y) < l.size * 0.8) return l.id
     }
-    for (let i = o.symbols.length - 1; i >= 0; i--) { const s = o.symbols[i]; if (Math.hypot(x - s.x, y - (s.y - 8)) < 22) return s.id }
+    // quem está na frente (mais embaixo no mapa) primeiro; trechos de rio ficam no chão, por último
+    const syms = [...o.symbols].sort((a, b) => Number(a.kind === 'trecho') - Number(b.kind === 'trecho') || b.y - a.y)
+    const s = syms.find((q) => q.kind !== 'trecho' && onSymbol(q, x, y))
+    if (s) return s.id
     for (const p of o.paths) if (p.pts.some((q) => Math.hypot(q[0] - x, q[1] - y) < 9)) return p.id
+    const t = syms.find((q) => q.kind === 'trecho' && onSymbol(q, x, y))
+    if (t) return t.id
     return null
+  }
+
+  /** Entre 0,6 e 8 vezes o tamanho do mapa inteiro na tela. */
+  const clampScale = (s: number) => {
+    const c = canvasRef.current!, f = Math.min(c.width / W, c.height / H) * 0.97
+    return Math.min(f * 8, Math.max(f * 0.6, s))
   }
 
   /* ---------- ponteiro ---------- */
@@ -204,9 +227,30 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
     return ch
   }
 
+  // dois dedos na tela: aproximar e mover, em qualquer ferramenta
+  const touches = useRef(new Map<number, [number, number]>())
+  const pinch = useRef<{ d: number; cx: number; cy: number } | null>(null)
+  const pinchNow = () => {
+    const [a, b] = [...touches.current.values()]
+    return { d: Math.max(1, Math.hypot(a[0] - b[0], a[1] - b[1])), cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2 }
+  }
+
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const c = canvasRef.current!
     c.setPointerCapture(e.pointerId)
+    if (e.pointerType === 'touch') {
+      touches.current.set(e.pointerId, [e.clientX, e.clientY])
+      if (touches.current.size === 2) {
+        // o primeiro dedo já tinha começado um traço ou um arrasto: volta atrás
+        const dr = drag.current
+        if (dr && (dr.mode === 'paint' || dr.mode === 'move')) { const s = undo.current.pop(); if (s) { cells.current = s.cells; cellsDirty.current = true; overRef.current = s.over; setOver(s.over) } }
+        draft.current = null; drag.current = null
+        pinch.current = pinchNow()
+        schedule()
+        return
+      }
+      if (touches.current.size > 2) return
+    }
     const p = toWorld(e)
     if (e.button === 1 || e.button === 2 || tool === 'mao' || space.current) {
       drag.current = { mode: 'pan', last: p, sx: e.clientX, sy: e.clientY, moved: false }
@@ -233,7 +277,7 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
     }
     if (tool === 'simbolo') {
       pushUndo()
-      const s: MapSymbol = { id: uid(), x: p[0], y: p[1], kind: symKind, name: symKind === 'navio' || symKind === 'monstro' ? '' : SYMBOLS.find((k) => k.id === symKind)!.label, placeId: null }
+      const s: MapSymbol = { id: uid(), x: p[0], y: p[1], kind: symKind, ...(symKind === 'trecho' ? { v: piece } : {}), name: NAMELESS.includes(symKind) ? '' : SYMBOLS.find((k) => k.id === symKind)!.label, placeId: null }
       setOverAndSave((o) => ({ ...o, symbols: [...o.symbols, s] }))
       setSel(s.id)
       return
@@ -247,6 +291,17 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
   }
 
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, [e.clientX, e.clientY])
+    if (pinch.current) {
+      if (touches.current.size < 2) return
+      const a = pinch.current, b = pinchNow(), c = canvasRef.current!, r = c.getBoundingClientRect(), dpr = c.width / r.width, v = view.current
+      const wx = ((a.cx - r.left) * dpr) / v.scale + v.ox, wy = ((a.cy - r.top) * dpr) / v.scale + v.oy
+      const scale = clampScale((v.scale * b.d) / a.d)
+      view.current = { scale, ox: wx - ((b.cx - r.left) * dpr) / scale, oy: wy - ((b.cy - r.top) * dpr) / scale }
+      pinch.current = b
+      schedule()
+      return
+    }
     // cursor do pincel
     const cur = cursorRef.current, c = canvasRef.current
     if (cur && c) {
@@ -290,7 +345,9 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
     }
   }
 
-  const onUp = () => {
+  const onUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    touches.current.delete(e.pointerId)
+    if (pinch.current) { if (!touches.current.size) pinch.current = null; return }
     const dr = drag.current
     drag.current = null
     if (!dr) return
@@ -312,8 +369,7 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
     const v = view.current
     const mx = (e.clientX - r.left) * dpr, my = (e.clientY - r.top) * dpr
     const wx = mx / v.scale + v.ox, wy = my / v.scale + v.oy
-    const fitS = Math.min(c.width / W, c.height / H) * 0.97
-    const ns = Math.min(fitS * 8, Math.max(fitS * 0.6, v.scale * Math.exp(-e.deltaY * 0.0015)))
+    const ns = clampScale(v.scale * Math.exp(-e.deltaY * 0.0015))
     view.current = { scale: ns, ox: wx - mx / ns, oy: wy - my / ns }
     schedule()
   }, [schedule])
@@ -327,7 +383,7 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
     const c = canvasRef.current!
     const v = view.current
     const cx = c.width / 2 / v.scale + v.ox, cy = c.height / 2 / v.scale + v.oy
-    const ns = v.scale * k
+    const ns = clampScale(v.scale * k)
     view.current = { scale: ns, ox: cx - c.width / 2 / ns, oy: cy - c.height / 2 / ns }
     schedule()
   }
@@ -345,7 +401,8 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
     const kd = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement).tagName
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      if (e.code === 'Space') { space.current = true; e.preventDefault() }
+      // Espaço navega, mas não rouba o acionamento de um botão com foco
+      if (e.code === 'Space' && tag !== 'BUTTON') { space.current = true; e.preventDefault() }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) doRedo(); else doUndo() }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); doRedo() }
       if (e.key === 'Delete' || e.key === 'Backspace') removeSel()
@@ -361,14 +418,14 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
   /* ---------- ações ---------- */
   const regenerate = () => {
     if (!window.confirm('Gerar um continente novo? O desenho atual pode ser recuperado com Desfazer.')) return
-    pushUndo(); cells.current = generate(Math.floor(Math.random() * 9999)); cellsDirty.current = true; setGeoVer((v) => v + 1); schedule(); save()
+    pushUndo(); cells.current = generate(Math.floor(Math.random() * 9999)); cellsDirty.current = true; syncGeo(); setGeoVer((v) => v + 1); schedule(); save()
   }
   const clearAll = () => {
     if (!window.confirm('Voltar tudo para o mar? Dá para desfazer.')) return
-    pushUndo(); cells.current = new Uint8Array(GW * GH); cellsDirty.current = true; setGeoVer((v) => v + 1); schedule(); save()
+    pushUndo(); cells.current = new Uint8Array(GW * GH); cellsDirty.current = true; syncGeo(); setGeoVer((v) => v + 1); schedule(); save()
   }
   const exportPng = () => {
-    if (cellsDirty.current) { geo.current = buildGeo(cells.current); cellsDirty.current = false }
+    syncGeo()
     renderToCanvas(geo.current, overRef.current, nameRef.current, 3200).toBlob((b) => {
       if (b) { downloadBlob(b, `${nameRef.current || 'mapa'}.png`); toast('Mapa exportado em alta resolução (3200 × 2000).') }
     }, 'image/png')
@@ -398,7 +455,7 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
           <div className="mp-h">Ferramentas</div>
           <div className="mp-toolgrid">
             {TOOLS.map((t) => (
-              <button key={t.id} type="button" className={`mp-tool ${tool === t.id ? 'on' : ''}`} onClick={() => { setTool(t.id); if (t.id !== 'selecionar') setSel(null) }} title={t.label}>
+              <button key={t.id} type="button" className={`mp-tool ${tool === t.id ? 'on' : ''}`} aria-pressed={tool === t.id} onClick={() => { setTool(t.id); setShow3d(false); if (t.id !== 'selecionar') setSel(null) }} title={t.label}>
                 {t.icon}<span>{t.label}</span>
               </button>
             ))}
@@ -409,7 +466,7 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
             <div className="mp-h">Pincéis</div>
             <div className="mp-brushes">
               {BRUSHES.map((b) => (
-                <button key={b.id} type="button" className={`mp-brush ${brush === b.id ? 'on' : ''}`} onClick={() => setBrush(b.id)} title={b.hint}>
+                <button key={b.id} type="button" className={`mp-brush ${brush === b.id ? 'on' : ''}`} aria-pressed={brush === b.id} onClick={() => { setBrush(b.id); setShow3d(false) }} title={b.hint}>
                   <img src={previews[b.id]} alt="" width={40} height={40} /><span>{b.label}</span>
                 </button>
               ))}
@@ -421,8 +478,9 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
         {tool === 'simbolo' && (
           <div className="mp-group">
             <div className="mp-h">Símbolos</div>
-            <div className="mp-chips">{SYMBOLS.map((s) => <button key={s.id} type="button" className={`chip ${symKind === s.id ? 'on' : ''}`} onClick={() => setSymKind(s.id)}>{s.label}</button>)}</div>
-            <p className="mp-hint">Clique no mapa para colocar.</p>
+            <SymbolGrid value={symKind} onPick={(k) => { setSymKind(k); setShow3d(false) }} previews={symPreviews} />
+            {symKind === 'trecho' && <PieceGrid value={piece} onPick={setPiece} previews={pieces} />}
+            <p className="mp-hint">{symKind === 'trecho' ? 'Escolha o trecho e toque no mapa. Depois gire e ajuste o tamanho ao lado.' : 'Toque no mapa para colocar.'}</p>
           </div>
         )}
         {tool === 'texto' && (
@@ -447,15 +505,15 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
               <Pill size="small" variant="ghost" onClick={fit} title="Ver o mapa inteiro">Encaixar</Pill>
               <Pill size="small" variant="ghost" className="icon" onClick={() => zoomBy(1.25)} title="Aproximar">+</Pill>
             </>}
-            <Pill size="small" variant={show3d ? 'primary' : undefined} onClick={() => { if (cellsDirty.current) { geo.current = buildGeo(cells.current); cellsDirty.current = false } setShow3d((v) => !v) }}><IconCube width={16} /> {show3d ? 'Voltar a pintar' : 'Ver em 3D'}</Pill>
+            <Pill size="small" variant={show3d ? 'primary' : undefined} onClick={() => { syncGeo(); setShow3d((v) => !v) }}><IconCube width={16} /> {show3d ? 'Voltar a pintar' : 'Ver em 3D'}</Pill>
             {onExplore && <Pill size="small" onClick={onExplore} title="Marcadores, textos, linhas e áreas que abrem fichas"><IconPin width={16} /> Explorar</Pill>}
-            <Pill size="small" onClick={exportPng}><IconDownload width={16} /> PNG</Pill>
+            <Pill size="small" onClick={exportPng} title="Baixar o mapa em PNG" aria-label="Baixar o mapa em PNG"><IconDownload width={16} /> <span className="mp-long">PNG</span></Pill>
           </div>
         </div>
         <div className={`mp-stage ${tool === 'mao' ? 'pan' : ''} ${tool === 'pincel' ? 'brush' : ''}`} ref={stageRef} onContextMenu={(e) => e.preventDefault()}>
           {show3d ? (
             <Suspense fallback={<div className="mp-loading">Erguendo montanhas…</div>}>
-              <Map3D cells={cells.current} geo={geo.current} over={over} name={name} key={geoVer} />
+              <Map3D cells={cells.current} geo={geo.current} over={over} key={geoVer} />
             </Suspense>
           ) : (
             <>
@@ -481,7 +539,10 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
           <div className="mp-group">
             <div className="mp-h">Símbolo</div>
             <input className="input" value={selSym.name} placeholder="Nome (opcional)" onChange={(e) => updSym({ name: e.target.value })} />
-            <div className="mp-chips">{SYMBOLS.map((s) => <button key={s.id} type="button" className={`chip ${selSym.kind === s.id ? 'on' : ''}`} onClick={() => updSym({ kind: s.id })}>{s.label}</button>)}</div>
+            <SymbolGrid value={selSym.kind} onPick={(kind) => updSym({ kind })} previews={symPreviews} />
+            {selSym.kind === 'trecho' && <PieceGrid value={selSym.v ?? 0} onPick={(v) => updSym({ v })} previews={pieces} />}
+            <label className="mp-range">Tamanho <input type="range" min={50} max={250} step={5} value={Math.round((selSym.size ?? 1) * 100)} onChange={(e) => updSym({ size: Number(e.target.value) / 100 })} /><b>{Math.round((selSym.size ?? 1) * 100)}%</b></label>
+            <label className="mp-range">Girar <input type="range" min={-180} max={180} step={5} value={selSym.rot ?? 0} onChange={(e) => updSym({ rot: Number(e.target.value) })} /><b>{selSym.rot ?? 0}°</b></label>
             <PlaceLink places={places} value={selSym.placeId} onChange={(placeId) => updSym({ placeId, name: selSym.name || places.find((p) => p.id === placeId)?.name || '' })} />
             <Pill size="small" variant="danger" onClick={removeSel}><IconTrash width={15} /> Remover</Pill>
           </div>
@@ -506,8 +567,8 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
         )}
         <div className="mp-group">
           <div className="mp-h">Aparência</div>
-          {([['cor', 'Colorido'], ['moldura', 'Moldura'], ['titulo', 'Título'], ['rosa', 'Rosa dos ventos'], ['escala', 'Escala']] as const).map(([k, l]) => (
-            <label key={k} className="mp-check"><input type="checkbox" checked={over.opts[k]} onChange={(e) => setOverAndSave((o) => ({ ...o, opts: { ...o.opts, [k]: e.target.checked } }))} /> {l}</label>
+          {([['cor', 'Colorido'], ['ondas', 'Ondas do mar'], ['moldura', 'Moldura'], ['titulo', 'Título'], ['rosa', 'Rosa dos ventos'], ['escala', 'Escala']] as const).map(([k, l]) => (
+            <label key={k} className="mp-check"><input type="checkbox" checked={over.opts[k] !== false} onChange={(e) => setOverAndSave((o) => ({ ...o, opts: { ...o.opts, [k]: e.target.checked } }))} /> {l}</label>
           ))}
         </div>
         <div className="mp-group">
@@ -532,5 +593,29 @@ function PlaceLink({ places, value, onChange }: { places: { id: string; name: st
         {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
     </label>
+  )
+}
+
+function SymbolGrid({ value, onPick, previews }: { value: SymbolKind; onPick: (k: SymbolKind) => void; previews: Record<SymbolKind, string> }) {
+  return (
+    <div className="mp-syms">
+      {SYMBOLS.map((s) => (
+        <button key={s.id} type="button" className={`mp-sym ${value === s.id ? 'on' : ''}`} aria-pressed={value === s.id} onClick={() => onPick(s.id)}>
+          <img src={previews[s.id]} alt="" width={64} height={48} /><span>{s.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function PieceGrid({ value, onPick, previews }: { value: number; onPick: (v: number) => void; previews: string[] }) {
+  return (
+    <div className="mp-syms" role="group" aria-label="Trecho de rio">
+      {previews.map((src, v) => (
+        <button key={v} type="button" className={`mp-sym ${value === v ? 'on' : ''}`} aria-pressed={value === v} aria-label={`Trecho ${v + 1}`} onClick={() => onPick(v)}>
+          <img src={src} alt="" width={64} height={48} />
+        </button>
+      ))}
+    </div>
   )
 }

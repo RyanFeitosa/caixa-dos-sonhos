@@ -66,8 +66,8 @@ export function paint(name: string, ranges: Range[]) {
  * Onde começa cada página do capítulo na impressão: usa a MESMA paginação da Diagramação
  * e devolve o índice da palavra que abre cada página (a partir da 2ª).
  */
-export function pageStarts(book: Book, title: string, html: string, s: LayoutSettings): number[] {
-  const pages = paginate(book, [{ id: 'x', ownerId: '', bookId: book.id, title, order: 1, content: html, wordCount: 0, createdAt: 0, updatedAt: 0 }], s)
+export function pageStarts(book: Book, title: string, html: string, s: LayoutSettings, subtitle?: string): number[] {
+  const pages = paginate(book, [{ id: 'x', ownerId: '', bookId: book.id, title, subtitle, order: 1, content: html, wordCount: 0, createdAt: 0, updatedAt: 0 }], s)
     .filter((p) => p.kind === 'body')
   const starts: number[] = []
   let acc = 0

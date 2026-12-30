@@ -1,5 +1,5 @@
 import type { MapMark, WorldMap } from '../../lib/db'
-import type { MapDraw } from './render'
+import { symbolBox, type MapDraw } from './render'
 
 /** Desenhos dos marcadores, numa caixa de 24 × 24. */
 export const MARK_ICONS: { id: string; label: string; d: string }[] = [
@@ -46,7 +46,10 @@ export interface Spot { id: string; x: number; y: number; w: number; h: number; 
 export function spotsOf(draw: MapDraw | undefined, W: number, H: number): Spot[] {
   if (!draw) return []
   const out: Spot[] = []
-  for (const s of draw.symbols ?? []) if (s.placeId) out.push({ id: s.id, x: s.x / W, y: (s.y - 10) / H, w: 44 / W, h: 44 / H, title: s.name, placeId: s.placeId })
+  for (const s of draw.symbols ?? []) if (s.placeId) {
+    const b = symbolBox(s)
+    out.push({ id: s.id, x: (b.x + b.w / 2) / W, y: (b.y + b.h / 2) / H, w: (b.w + 6) / W, h: (b.h + 6) / H, title: s.name, placeId: s.placeId })
+  }
   for (const l of draw.labels ?? []) if (l.placeId) out.push({ id: l.id, x: l.x / W, y: l.y / H, w: (l.text.length * l.size * 0.8) / W, h: (l.size * 1.4) / H, title: l.text, placeId: l.placeId })
   return out
 }

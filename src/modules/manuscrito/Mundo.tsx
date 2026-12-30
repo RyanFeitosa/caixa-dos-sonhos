@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { addAlias, ENTRY_KINDS, NEW_KINDS, openFicha, searchEnts, TYPE_LABEL, type Ent, type EntType, type Unknown } from '../../lib/mundo'
 import { repos } from '../../lib/repository'
+import type { Character } from '../../lib/db'
 import { readImage } from '../../components/ui'
 import { IconChevron, IconImage } from '../../components/icons'
 import { EntDot } from './Mencoes'
@@ -92,14 +93,19 @@ export function Mundo({ ents, counts, unknown, openId, setOpenId, onCreate, onIg
   )
 }
 
+/** Campos da ficha completa que também aparecem no cartão sobre o texto. */
+type Extra = Partial<Pick<Character, 'group' | 'quote' | 'physical' | 'personality' | 'arc'>>
+const LONG = [['quote', 'Frase marcante'], ['physical', 'Descrição física'], ['personality', 'Personalidade'], ['arc', 'Arco da personagem']] as const
+
 interface Draft { name: string; sub: string; text: string; aliases: string }
 const PEEK = [['idade', 'Idade'], ['especie', 'Espécie'], ['olhos', 'Olhos'], ['cabelo', 'Cabelo'], ['pele', 'Pele'], ['origem', 'Origem']] as const
 
 /** Ficha ao lado do texto, já editável; salva sozinha. */
-function FichaRapida({ ent, count, onBack, onShow }: { ent: Ent; count?: EntCount; onBack: () => void; onShow: () => void }) {
+export function FichaRapida({ ent, count, onBack, onShow, voltar = 'Mundo', completa = false }: { ent: Ent; count?: EntCount; onBack: () => void; onShow?: () => void; voltar?: string; completa?: boolean }) {
   const isChar = ent.type === 'personagem'
   const [d, setD] = useState<Draft>({ name: ent.name, sub: ent.sub, text: isChar ? ent.char?.bio ?? '' : ent.text, aliases: ent.aliases.join(', ') })
   const [attrs, setAttrs] = useState<Record<string, string>>({})
+  const [extra, setExtra] = useState<Extra>({})
   const [saved, setSaved] = useState(true)
   const timer = useRef<number | undefined>(undefined)
   const pending = useRef<(() => Promise<void>) | null>(null)
@@ -113,15 +119,15 @@ function FichaRapida({ ent, count, onBack, onShow }: { ent: Ent; count?: EntCoun
     window.addEventListener('pagehide', flush)
     return () => { window.removeEventListener('pagehide', flush); flush() }
   }, [])
-  const touched = useRef<{ d: Partial<Draft>; attrs: Record<string, string> }>({ d: {}, attrs: {} })
-  const queue = (patch: Partial<Draft>, at: Record<string, string> = {}) => {
-    Object.assign(touched.current.d, patch); Object.assign(touched.current.attrs, at)
-    setD((x) => ({ ...x, ...patch })); setAttrs((x) => ({ ...x, ...at })); setSaved(false)
+  const touched = useRef<{ d: Partial<Draft>; attrs: Record<string, string>; extra: Extra }>({ d: {}, attrs: {}, extra: {} })
+  const queue = (patch: Partial<Draft>, at: Record<string, string> = {}, ex: Extra = {}) => {
+    Object.assign(touched.current.d, patch); Object.assign(touched.current.attrs, at); Object.assign(touched.current.extra, ex)
+    setD((x) => ({ ...x, ...patch })); setAttrs((x) => ({ ...x, ...at })); setExtra((x) => ({ ...x, ...ex })); setSaved(false)
     // só grava os campos mexidos aqui, para não desfazer uma mudança feita na ficha completa
     pending.current = () => {
       const t = touched.current
-      touched.current = { d: {}, attrs: {} }
-      return save(ent.type, ent.id, t.d, t.attrs)
+      touched.current = { d: {}, attrs: {}, extra: {} }
+      return save(ent.type, ent.id, t.d, t.attrs, t.extra)
     }
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(flush, 500)
@@ -144,7 +150,7 @@ function FichaRapida({ ent, count, onBack, onShow }: { ent: Ent; count?: EntCoun
   return (
     <div className="mundo fr">
       <div className="spread">
-        <button className="linkish fr-back" onClick={onBack}><IconChevron width={13} style={{ transform: 'rotate(180deg)' }} /> Mundo</button>
+        <button className="linkish fr-back" onClick={onBack}><IconChevron width={13} style={{ transform: 'rotate(180deg)' }} /> {voltar}</button>
         <small className="faint" aria-live="polite">{saved ? 'Salvo' : 'Salvando…'}</small>
       </div>
       <div className="fr-head">
@@ -155,9 +161,9 @@ function FichaRapida({ ent, count, onBack, onShow }: { ent: Ent; count?: EntCoun
           <input className="fr-name serif" value={d.name} aria-label="Nome" onChange={(e) => queue({ name: e.target.value })} />
         </span>
       </div>
-      <button className="linkish" onClick={onShow} disabled={!count?.here}>
+      {onShow && <button className="linkish" onClick={onShow} disabled={!count?.here}>
         {count?.total ? `${count.here}× neste capítulo · em ${count.chapters} ${count.chapters === 1 ? 'capítulo' : 'capítulos'}` : 'Ainda não citado no texto'}
-      </button>
+      </button>}
       <label className="fr-f"><span>{isChar ? 'Papel' : 'Tipo'}</span>
         {ent.type === 'ficha'
           ? <select className="select" value={d.sub} onChange={(e) => queue({ sub: e.target.value })}>{[...new Set([d.sub, ...ENTRY_KINDS])].filter(Boolean).map((k) => <option key={k}>{k}</option>)}</select>
@@ -168,8 +174,12 @@ function FichaRapida({ ent, count, onBack, onShow }: { ent: Ent; count?: EntCoun
           <label key={k} className="fr-f"><span>{label}</span><input className="input" value={attrs[k] ?? ent.char?.attrs?.[k] ?? ''} onChange={(e) => queue({}, { [k]: e.target.value })} /></label>
         ))}</div>
       )}
+      {isChar && completa && <label className="fr-f"><span>Grupo ou subdivisão</span><input className="input" value={extra.group ?? ent.char?.group ?? ''} placeholder="Casa, ordem, povo…" onChange={(e) => queue({}, {}, { group: e.target.value })} /></label>}
       <label className="fr-f"><span>{isChar ? 'Biografia' : 'Descrição'}</span>
-        <textarea className="textarea" rows={7} value={d.text} placeholder="Escreva aqui; salva sozinho." onChange={(e) => queue({ text: e.target.value })} /></label>
+        <textarea className="textarea" rows={completa ? 4 : 7} value={d.text} placeholder="Escreva aqui; salva sozinho." onChange={(e) => queue({ text: e.target.value })} /></label>
+      {isChar && completa && LONG.map(([k, label]) => (
+        <label key={k} className="fr-f"><span>{label}</span><textarea className="textarea" rows={2} value={extra[k] ?? ent.char?.[k] ?? ''} onChange={(e) => queue({}, {}, { [k]: e.target.value })} /></label>
+      ))}
       <label className="fr-f"><span>Também citado como</span>
         <input className="input" value={d.aliases} placeholder="Separe por vírgulas" onChange={(e) => queue({ aliases: e.target.value })} /></label>
       {rels.length > 0 && <p className="wp-small fr-rels">{rels.map((r) => <span key={r.id}><b>{r.other}</b> {r.label}</span>)}</p>}
@@ -178,13 +188,13 @@ function FichaRapida({ ent, count, onBack, onShow }: { ent: Ent; count?: EntCoun
   )
 }
 
-async function save(type: EntType, id: string, d: Partial<Draft>, attrs: Record<string, string>) {
+async function save(type: EntType, id: string, d: Partial<Draft>, attrs: Record<string, string>, extra: Extra = {}) {
   const name = d.name === undefined ? {} : d.name.trim() ? { name: d.name.trim() } : {}
   const aliases = d.aliases === undefined ? {} : { aliases: d.aliases.split(',').map((a) => a.trim()).filter(Boolean) }
   if (type === 'personagem') {
     const cur = await repos.characters.table.get(id)
     await repos.characters.update(id, {
-      ...name, ...aliases,
+      ...name, ...aliases, ...extra,
       ...(d.sub === undefined ? {} : { role: d.sub }), ...(d.text === undefined ? {} : { bio: d.text }),
       ...(Object.keys(attrs).length ? { attrs: { ...(cur?.attrs ?? {}), ...attrs } } : {}),
     })

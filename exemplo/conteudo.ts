@@ -3,7 +3,7 @@
  * Monta o livro de exemplo direto no banco do app (roda no navegador, chamado por gerar.mjs) e devolve o arquivo
  * que a prévia online importa. Preenche todas as ferramentas, como se alguém já escrevesse aqui há duas semanas.
  */
-import { db, today, type Base, type SyncedTable, type TreeNode, type WbItem } from '../src/lib/db'
+import { db, today, type Base, type Chapter, type SyncedTable, type TreeNode, type WbItem } from '../src/lib/db'
 import { exportBackup } from '../src/lib/backup'
 import { countWords } from '../src/lib/repository'
 import { sanitize } from '../src/lib/text'
@@ -37,7 +37,8 @@ export async function montar(sons: { nome: string; b64: string; cap: string }[])
     title: 'A Guardiã das Brasas', subtitle: 'Crônicas de Varnath, livro 1', series: 'Crônicas de Varnath', author: 'Helena Prado', themes: temas, genre: generoDe(temas),
     tagline: 'Toda chama lembra a mão que a acendeu.',
     synopsis: 'Há seis anos Ventoalto vive no escuro. Só resta uma brasa acesa em toda Varnath, e Ilara Venn a mantém viva dizendo uma verdade por noite. Quando o irmão desaparece deixando meio mapa e uma frase impossível, ela precisa escolher entre a chama e a família, e descobrir por que uma cidade inteira se deitou sobre o fogo.',
-    coverColor: '#3a2140', accentColor: '#e2b45c', coverImage: await capa(true), wordGoal: 6000, dailyGoal: 110, layout: { ...DEFAULT_LAYOUT },
+    coverColor: '#3a2140', accentColor: '#e2b45c', coverImage: await capa(true), wordGoal: 6000, dailyGoal: 110, layout: { ...DEFAULT_LAYOUT, keepLines: true },
+    noteBlocks: [{ id: 'nb-verdade', name: 'Verdade da noite' }, { id: 'nb-sentidos', name: 'Cheiros e sons' }],
   }, 0)
   await put('books', 'ex-setembro', 60, { title: 'Cartas para Setembro', subtitle: '', author: 'Helena Prado', themes: ['romance', 'contemporaneo'], genre: generoDe(['romance', 'contemporaneo']), tagline: 'Algumas cartas só chegam quando a gente para de esperar.', synopsis: 'Clara escreve toda semana para um homem que não responde.', coverColor: '#54243f', accentColor: '#f0bfa8', wordGoal: 20000, dailyGoal: 200 }, 19)
   await put('books', 'ex-quarto', 90, { title: 'O Quarto Sem Chave', subtitle: '', author: 'Helena Prado', themes: ['misterio', 'policial'], genre: generoDe(['misterio', 'policial']), tagline: 'Um hotel, uma maçaneta, nenhuma porta.', synopsis: '', coverColor: '#282450', accentColor: '#b7a6ee', wordGoal: 45000, dailyGoal: 300 }, 33)
@@ -45,10 +46,19 @@ export async function montar(sons: { nome: string; b64: string; cap: string }[])
   // ---------- Capítulos ----------
   let total = 0
   const diasCap = [22, 18, 13, 8, 4, 1]
+  // subtítulo, situação, blocos de anotação e ilustração de cada capítulo
+  const extras: Partial<Chapter>[] = [
+    { subtitle: 'Ventoalto, no degelo', status: 'pronto', blocks: { 'nb-verdade': 'Tenho medo de ser a última.', 'nb-sentidos': 'Fuligem, lã molhada, vento na escada.' } },
+    { subtitle: 'Onde tudo se vende', status: 'pronto', blocks: { 'nb-verdade': 'Ela não sabe se quer achar o irmão ou brigar com ele.', 'nb-sentidos': 'Peixe, corda, sal queimado.' } },
+    { status: 'revisao', blocks: { 'nb-verdade': 'Chorou de raiva no enterro, não de tristeza.', 'nb-sentidos': 'Asas. Folha seca. Nenhum canto.' }, plate: await paisagem('floresta') },
+    { status: 'revisao', blocks: { 'nb-verdade': 'Desta vez quem confessa é Tomé.' } },
+    { subtitle: 'A cidade deitada', status: 'rascunho', blocks: { 'nb-sentidos': 'Voltar o sal queimado do capítulo 2.' }, plate: await paisagem('ruinas') },
+    { status: 'rascunho' },
+  ]
   for (const [i, c] of CAPITULOS.entries()) {
     const content = html(c.text), wordCount = countWords(content)
     total += wordCount
-    await put('chapters', c.id, diasCap[i], { bookId: LIVRO, title: c.title, order: i + 1, content, wordCount, summary: c.summary, notes: c.notes, trackId: null }, Math.max(0, diasCap[i] - 1))
+    await put('chapters', c.id, diasCap[i], { bookId: LIVRO, title: c.title, order: i + 1, content, wordCount, summary: c.summary, notes: c.notes, trackId: null, ...extras[i] }, Math.max(0, diasCap[i] - 1))
   }
   for (const o of OUTROS) for (const [i, c] of o.caps.entries()) {
     const content = html(c.text)
@@ -193,6 +203,31 @@ export async function montar(sons: { nome: string; b64: string; cap: string }[])
     no('c0', null, 'Isaura', 'Rainha', '', { ref: { type: 'char', id: 'isaura' } }), no('c1', 'c0', 'Cássia', 'General', '', { ref: { type: 'char', id: 'cassia' } }), no('c2', 'c0', 'Conselho do Óleo', 'Nove cadeiras, cinco vazias'), no('c3', 'c1', 'Velas Cinzentas', 'Frota do rio'), no('c4', 'c1', 'Guarda da Torre', 'Doze soldados'),
   ] })
 
+  // ---------- Enredo: quadros de cards e fios ----------
+  const evDe = (t: string) => `ev${evs.findIndex((e) => e.t === t)}`
+  const legenda = [{ name: 'Causa', color: '#d6a545' }, { name: 'Consequência', color: '#6f9ae0' }, { name: 'Conflito', color: '#dc5360' }, { name: 'Revelação', color: '#a17bd8' }, { name: 'Ao mesmo tempo', color: '#58b08a', dashed: true }]
+  const liga = (id: string, from: string, to: string, kind = 'Causa', note = '') => ({ id, from, to, kind, note })
+  await put('plots', 'enredo-principal', 12, { bookId: LIVRO, name: 'Enredo principal', order: 1, legend: legenda, cards: [
+    { id: 'e1', type: 'ficha', x: 0, y: 0, ref: { table: 'characters', id: 'ilara' }, text: 'Guarda a última lanterna. Não quer descer da torre.' },
+    { id: 'e2', type: 'card', x: 330, y: 40, title: 'Dário desaparece', text: 'Deixa meio mapa no travesseiro e a frase “Ormund não caiu”.', color: '#dc5360', eventId: evDe('Dário desaparece') },
+    { id: 'e3', type: 'card', x: 690, y: 40, title: 'Encontro com Tomé', text: 'Ele cobra o dobro. Ela paga com uma verdade.', color: '#58b08a', eventId: evDe('Encontro com Tomé') },
+    { id: 'e4', type: 'ficha', x: 1050, y: -20, ref: { table: 'characters', id: 'tome' }, text: 'Promete só levar até o pântano.' },
+    { id: 'e5', type: 'card', x: 690, y: 300, title: 'Os corvos falam', text: 'Bento volta dos mortos, com o joelho ruim.', color: '#a17bd8', eventId: evDe('Os corvos falam') },
+    { id: 'e6', type: 'card', x: 330, y: 330, title: 'Travessia do pântano', text: 'Contar até sete. Tomé fica, mesmo sem ser pago.', color: '#6f9ae0', eventId: evDe('Travessia do pântano') },
+    { id: 'e7', type: 'card', x: 330, y: 590, title: 'A sala redonda', text: 'Dário está vivo, ao lado da Brasa Primeira. A cidade se deitou sobre o fogo de propósito.', color: '#dc5360', eventId: evDe('A sala redonda') },
+    { id: 'e8', type: 'card', x: 720, y: 610, title: 'O preço', text: 'Acender tudo custa uma lembrança grande. Qual?', color: '#d6a545' },
+    { id: 'e9', type: 'ficha', x: 1070, y: 380, ref: { table: 'characters', id: 'isaura' }, text: 'Leu os diários e não contou a ninguém.' },
+    { id: 'e10', type: 'text', x: 0, y: 420, text: 'Lembrar: a chama só cresce com verdade. Nenhuma cena de luz sem confissão.' },
+  ], links: [
+    liga('f1', 'e1', 'e2', 'Conflito'), liga('f2', 'e2', 'e3', 'Causa', 'precisa de um barco'), liga('f3', 'e4', 'e3', 'Conflito'), liga('f4', 'e3', 'e5'), liga('f5', 'e5', 'e6', 'Consequência'), liga('f6', 'e6', 'e7'), liga('f7', 'e7', 'e8', 'Revelação', 'a cidade escolheu'), liga('f8', 'e9', 'e8', 'Ao mesmo tempo'),
+  ] }, 1)
+  await put('plots', 'enredo-coroa', 6, { bookId: LIVRO, name: 'O segredo da coroa', order: 2, legend: legenda, cards: [
+    { id: 'c1', type: 'card', x: 0, y: 0, title: 'Lei da Chama', text: 'Toda chama passa a pertencer à coroa.', color: '#d6a545', eventId: evDe('Lei da Chama') },
+    { id: 'c2', type: 'card', x: 340, y: 0, title: 'As lanternas se apagam', text: 'Só a de Ventoalto resiste.', color: '#9a8c78', eventId: evDe('As lanternas se apagam') },
+    { id: 'c3', type: 'card', x: 680, y: 0, title: 'Isaura lê os diários', text: 'Descobre o que há debaixo de Ormund.', color: '#a17bd8', eventId: evDe('Isaura lê os diários de Ormund') },
+    { id: 'c4', type: 'ficha', x: 700, y: 230, ref: { table: 'characters', id: 'cassia' }, text: 'Recebe a ordem de impedir Ilara.' },
+  ], links: [liga('g1', 'c1', 'c2'), liga('g2', 'c2', 'c3', 'Consequência'), liga('g3', 'c3', 'c4', 'Conflito')] }, 3)
+
   // ---------- Quadros brancos ----------
   const nota = (id: string, x: number, y: number, text: string, color: string, h = 160): WbItem => ({ id, type: 'nota', x, y, w: 190, h, text, color, size: 17 })
   const fio = (id: string, a: string, b: string, text = '', extra: Partial<WbItem> = {}): WbItem => ({ id, type: 'linha', x: 0, y: 0, w: 0, h: 0, a: { id: a, x: 0, y: 0 }, b: { id: b, x: 0, y: 0 }, arrow: 'fim', color: 'tinta', text, ...extra })
@@ -225,7 +260,7 @@ export async function montar(sons: { nome: string; b64: string; cap: string }[])
     labels: [
       { id: 'lb1', x: 1010, y: 335, text: 'Varnath', style: 'reino', size: 44, rot: -6 }, { id: 'lb2', x: 740, y: 680, text: 'Floresta de Umbrais', style: 'regiao', size: 19, rot: 0, placeId: 'umbrais' }, { id: 'lb3', x: 1010, y: 705, text: 'Lodaval', style: 'regiao', size: 19, rot: 0, placeId: 'lodaval' },
       { id: 'lb4', x: 640, y: 100, text: 'Geleira de Nívea', style: 'regiao', size: 21, rot: 0, placeId: 'nivea' }, { id: 'lb5', x: 300, y: 690, text: 'Mar de Sal', style: 'mar', size: 28, rot: -8 }, { id: 'lb6', x: 505, y: 600, text: 'Rio Lume', style: 'mar', size: 17, rot: 78, placeId: 'lume' }, { id: 'lb7', x: 1290, y: 300, text: 'Monte Caldera', style: 'regiao', size: 19, rot: 0, placeId: 'caldera' }, { id: 'lb8', x: 1440, y: 900, text: 'Mar sem Volta', style: 'mar', size: 22, rot: 0 }],
-    symbols: [{ id: 'sy1', x: 560, y: 420, kind: 'capital', name: 'Ventoalto', placeId: 'ventoalto' }, { id: 'sy2', x: 665, y: 780, kind: 'porto', name: 'Porto Salino', placeId: 'porto' }, { id: 'sy3', x: 1130, y: 610, kind: 'ruina', name: 'Ormund', placeId: 'ormund' }, { id: 'sy4', x: 310, y: 390, kind: 'torre', name: 'Farol Velho' }, { id: 'sy5', x: 400, y: 880, kind: 'navio', name: 'Teimosa' }, { id: 'sy6', x: 1350, y: 170, kind: 'monstro', name: '' }, { id: 'sy7', x: 860, y: 250, kind: 'castelo', name: 'Forte Thorn' }],
+    symbols: [{ id: 'sy1', x: 560, y: 420, kind: 'capital', name: 'Ventoalto', placeId: 'ventoalto' }, { id: 'sy2', x: 665, y: 780, kind: 'porto', name: 'Porto Salino', placeId: 'porto' }, { id: 'sy3', x: 1130, y: 610, kind: 'ruina', name: 'Ormund', placeId: 'ormund' }, { id: 'sy4', x: 310, y: 390, kind: 'torre', name: 'Farol Velho' }, { id: 'sy5', x: 400, y: 880, kind: 'navio', name: 'Teimosa' }, { id: 'sy6', x: 1350, y: 170, kind: 'monstro', name: '' }, { id: 'sy7', x: 860, y: 250, kind: 'castelo', name: 'Forte Thorn' }, { id: 'sy8', x: 1485, y: 545, kind: 'kraken', name: '' }, { id: 'sy9', x: 1080, y: 455, kind: 'cidade', name: 'Vidraria', size: 0.8 }],
     paths: [{ id: 'pa1', kind: 'estrada', pts: [[570, 440], [610, 560], [640, 680], [665, 765]] }, { id: 'pa2', kind: 'estrada', pts: [[680, 770], [840, 660], [960, 610], [1115, 612]] }, { id: 'pa3', kind: 'fronteira', pts: [[900, 250], [930, 380], [900, 480], [960, 520]] }] }
   const mini = (d: MapDraw, c: Uint8Array, name: string) => renderToCanvas(buildGeo(c), d, name, 900).toDataURL('image/webp', 0.8)
   await put('maps', 'mapa', 14, { bookId: LIVRO, name: 'Varnath', image: mini(draw, g, 'Varnath'), pins: [], draw, marks: [
@@ -259,7 +294,7 @@ export async function montar(sons: { nome: string; b64: string; cap: string }[])
   for (const [i, [name, color, progress, note]] of ([['Ilara: guardar ou acender', '#c4343e', 72, ''], ['Ilara e Tomé', '#d6b062', 45, ''], ['O segredo de Ormund', '#8aa0d6', 80, ''], ['A lealdade de Cássia', '#6aa58a', 35, '']] as const).entries()) await put('arcs', `arco${i}`, 18 - i, { bookId: LIVRO, name, color, progress, note })
 
   // ---------- Capa aberta ----------
-  await put('covers', 'capa', 9, { bookId: LIVRO, ...DEFAULT_COVER, mode: 'partes', pagesOverride: 184, bg: '#2a1836', ink: '#f3dca4', series: 'Crônicas de Varnath · 1', backTitle: 'Só resta uma brasa', titlePos: 'alto', titleSize: 13,
+  await put('covers', 'capa', 9, { bookId: LIVRO, ...DEFAULT_COVER, mode: 'partes', pagesOverride: 184, bg: '#2a1836', ink: '#f3dca4', series: 'Crônicas de Varnath · 1', backTitle: 'Só resta uma brasa', titlePos: 'alto', titleSize: 13, finish: 'brilho',
     flapRight: 'Helena Prado escreve de madrugada, com um gato no colo e três cadernos abertos.\n\nA Guardiã das Brasas é seu primeiro romance de fantasia.',
     images: { capa: { src: await capa(false), w: 800, h: 1200, zoom: 1, x: 50, y: 50 } } }, 2)
 
@@ -274,14 +309,20 @@ export async function montar(sons: { nome: string; b64: string; cap: string }[])
   // ---------- Histórico ----------
   const hist: [number, string, string, 'create' | 'update' | 'delete'][] = [
     [22, 'books', 'Livro: A Guardiã das Brasas', 'create'], [21.8, 'chapters', 'Capítulo: A última lanterna', 'create'], [20, 'characters', 'Personagem: Ilara Venn', 'create'], [18, 'chapters', 'Capítulo: Porto Salino', 'create'], [16, 'timelines', 'Linha do tempo: História de Varnath', 'create'], [14, 'maps', 'Mapa: Varnath', 'create'], [13, 'chapters', 'Capítulo: O que a floresta guarda', 'create'], [12, 'languages', 'Língua: Ormundi', 'create'],
-    [11, 'trees', 'Árvore: Casa Venn', 'update'], [10, 'whiteboards', 'Quadro branco: Como termina?', 'create'], [9, 'covers', 'Capa: sem título', 'update'], [8, 'chapters', 'Capítulo: Lodaval', 'create'], [6, 'entries', 'Ficha: Corvo-de-cinza', 'update'], [4, 'chapters', 'Capítulo: Ormund não caiu', 'create'], [3, 'scenes', 'Cena do roteiro: A sala redonda', 'update'], [2, 'characters', 'Personagem: Cássia Thorn', 'update'], [1.2, 'whiteboards', 'Quadro branco: Como termina?', 'update'], [1, 'chapters', 'Capítulo: Uma lembrança grande', 'create'], [0.3, 'maps', 'Mapa: Varnath', 'update'], [0.1, 'chapters', 'Capítulo: Uma lembrança grande', 'update'],
+    [11, 'trees', 'Árvore: Casa Venn', 'update'], [10, 'whiteboards', 'Quadro branco: Como termina?', 'create'], [9, 'covers', 'Capa: sem título', 'update'], [8, 'chapters', 'Capítulo: Lodaval', 'create'], [6, 'entries', 'Ficha: Corvo-de-cinza', 'update'], [4, 'chapters', 'Capítulo: Ormund não caiu', 'create'], [3, 'scenes', 'Cena do roteiro: A sala redonda', 'update'], [2.5, 'plots', 'Quadro de enredo: Enredo principal', 'update'], [2, 'characters', 'Personagem: Cássia Thorn', 'update'], [1.2, 'whiteboards', 'Quadro branco: Como termina?', 'update'], [1, 'chapters', 'Capítulo: Uma lembrança grande', 'create'], [0.3, 'maps', 'Mapa: Varnath', 'update'], [0.1, 'chapters', 'Capítulo: Uma lembrança grande', 'update'],
   ]
   const atividade = hist.map(([d, table, label, op]) => ({ ownerId: DONO, bookId: LIVRO, table, label, op, at: ha(d) }))
 
   const base = JSON.parse(await (await exportBackup(DONO, 'Helena Prado')).text())
   return JSON.stringify({
     ...base, atividade, livro: LIVRO,
-    ajustes: { estante: { madeira: 'nogueira', filete: 'ouro', aparador: true }, [`citacoes:${LIVRO}`]: { cited: ['Capitão Rufo'], ignored: [] } },
+    ajustes: {
+      estante: {
+        madeira: 'nogueira', textura: 'veio', filete: 'ouro', fundo: 'madeira', andares: 2, fora: [], frente: LIVRO,
+        itens: [{ k: 'enfeite:vela:0', a: 0 }, { k: `livro:${LIVRO}`, a: 0 }, { k: 'livro:ex-setembro', a: 0 }, { k: 'enfeite:ampulheta:0', a: 0 }, { k: 'enfeite:aparador:0', a: 1 }, { k: 'livro:ex-quarto', a: 1 }, { k: 'enfeite:gato:0', a: 1 }],
+      },
+      encadernacao: { [LIVRO]: { capa: 'dura', acabamento: 'couro' }, 'ex-setembro': { capa: 'comum', acabamento: 'linho' }, 'ex-quarto': { capa: 'dura', acabamento: 'fosco' } },
+      [`citacoes:${LIVRO}`]: { cited: ['Capitão Rufo'], ignored: [] } },
     perfil: { name: 'Helena Prado', penName: 'Helena Prado', city: 'Paraty', bio: 'Escreve de madrugada, com um gato no colo e três cadernos abertos.' },
   })
 }

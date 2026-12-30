@@ -4,9 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
  * Céu noturno da landing: constelações douradas desenhadas uma vez em SVG (sem animação contínua
  * pesada, só algumas estrelas piscando) e uma régua de leitura à esquerda com a porcentagem do scroll.
  *
- * Um único listener de scroll (com requestAnimationFrame) atualiza duas variáveis CSS:
- *   --lp-night  0 → 1 conforme a pintura do topo dá lugar à noite
- *   --lp-prog   0 → 1 do topo ao rodapé
+ * Um único listener de scroll (com requestAnimationFrame) atualiza --lp-prog, de 0 (topo) a 1 (rodapé).
  */
 
 // Pseudoaleatório determinístico: o céu é sempre o mesmo.
@@ -37,9 +35,7 @@ export function Night() {
       raf = 0
       const y = window.scrollY
       const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight)
-      const night = Math.min(1, Math.max(0, (y - window.innerHeight * 0.15) / (window.innerHeight * 0.7)))
       const prog = Math.min(1, y / max)
-      root.style.setProperty('--lp-night', night.toFixed(3))
       root.style.setProperty('--lp-prog', prog.toFixed(4))
       if (pctRef.current) pctRef.current.textContent = `${Math.round(prog * 100)}%`
     }
@@ -51,7 +47,6 @@ export function Night() {
       window.removeEventListener('scroll', onScroll)
       window.removeEventListener('resize', onScroll)
       cancelAnimationFrame(raf)
-      root.style.removeProperty('--lp-night')
       root.style.removeProperty('--lp-prog')
     }
   }, [])

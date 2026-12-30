@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Issue } from '../../lib/guardian'
-import { TYPE_LABEL, type Ent } from '../../lib/mundo'
+import type { Ent } from '../../lib/mundo'
 import { describe, synonyms } from '../../lib/thesaurus'
 import { Portal } from '../../components/ui'
 import { IconX } from '../../components/icons'
@@ -10,21 +10,15 @@ import { CriarFicha } from './Mundo'
 export type Pop =
   | { kind: 'rep'; word: string; count: number; key: string; rect: DOMRect; replace: (w: string) => void }
   | { kind: 'contra'; issue: Issue; rect: DOMRect }
-  | { kind: 'nome'; ent: Ent; others: Ent[]; rect: DOMRect }
   | { kind: 'novo'; name: string; count: number; rect: DOMRect }
 
-const ATTR_LABEL: Record<string, string> = { idade: 'Idade', especie: 'Espécie / raça', olhos: 'Olhos', cabelo: 'Cabelo', pele: 'Pele', altura: 'Altura', pronome: 'Ele ou ela' }
-
 /** Cartão que abre ao clicar numa palavra marcada no texto. */
-export function WordPop({ pop, onClose, onIgnoreWord, onDismissIssue, onOpenChar, onOpenEnt, onPeek, ents, onCreate, onAlias, onIgnoreName }: {
+export function WordPop({ pop, onClose, onIgnoreWord, onDismissIssue, onOpenChar, ents, onCreate, onAlias, onIgnoreName }: {
   pop: Pop
   onClose: () => void
   onIgnoreWord: (key: string) => void
   onDismissIssue: (id: string) => void
   onOpenChar: (id: string) => void
-  onOpenEnt: (e: Ent) => void
-  /** Abre a ficha no painel, ao lado do texto. */
-  onPeek: (e: Ent) => void
   ents: Ent[]
   onCreate: (kind: string, name: string) => void
   onAlias: (e: Ent, name: string) => void
@@ -72,30 +66,12 @@ export function WordPop({ pop, onClose, onIgnoreWord, onDismissIssue, onOpenChar
         </footer>
       </>
     )
-  } else if (pop.kind === 'novo') {
+  } else {
     body = (
       <>
         <header className="wp-head"><b className="serif">{pop.name}</b><small>Sem ficha</small></header>
         <p className="wp-note calm">Citado {pop.count}× neste capítulo. Criar ficha como:</p>
         <CriarFicha name={pop.name} ents={ents} onCreate={(k, n) => { onCreate(k, n); onClose() }} onAlias={(e, n) => { onAlias(e, n); onClose() }} onIgnore={(n) => { onIgnoreName(n); onClose() }} />
-      </>
-    )
-  } else {
-    const c = pop.ent
-    const attrs = Object.entries(c.char?.attrs ?? {}).filter(([, v]) => v)
-    body = (
-      <>
-        <div className="wp-char">
-          <span className="wp-portrait" style={{ background: c.image ? undefined : `linear-gradient(135deg, ${c.color ?? '#9b1c24'}, #0008)` }}>
-            {c.image ? <img src={c.image} alt="" /> : c.name.slice(0, 1)}
-          </span>
-          <span><small className="eyebrow">{TYPE_LABEL[c.type]}</small><b className="serif" style={{ display: 'block', fontSize: 21 }}>{c.name}</b><small className="faint">{c.sub || (c.char ? 'Sem papel definido' : 'Sem tipo definido')}</small></span>
-        </div>
-        {c.text && <p className="wp-small" style={{ margin: '8px 0' }}>{c.text.length > 220 ? c.text.slice(0, 220) + '…' : c.text}</p>}
-        {attrs.length > 0 && <dl className="wp-attrs">{attrs.map(([k, v]) => <div key={k}><dt>{ATTR_LABEL[k] ?? k}</dt><dd>{v}</dd></div>)}</dl>}
-        {c.aliases.length > 0 && <p className="faint wp-small">Também citado como: {c.aliases.join(', ')}</p>}
-        {pop.others.length > 0 && <p className="faint wp-small">O mesmo nome também é de: {pop.others.map((o) => <button key={o.id} className="linkish" onClick={() => { onPeek(o); onClose() }}>{o.name}</button>)}</p>}
-        <footer className="wp-actions"><button className="wp-btn" onClick={() => { onPeek(c); onClose() }}>Ver ao lado do texto</button><button className="wp-btn ghost" onClick={() => { onOpenEnt(c); onClose() }}>Ficha completa</button></footer>
       </>
     )
   }

@@ -2,14 +2,16 @@ import { motion, useMotionValue, useScroll, useSpring, useTransform, type Motion
 import { useEffect } from 'react'
 import { lowPower } from '../lib/perf'
 import { usePrefs } from '../lib/prefs'
+import { cenaDe, srcSetDaCena } from '../lib/cenas'
 
 /**
  * Fundo atmosférico: uma pintura de paisagem fantástica (public/arte) com véu na cor do tema.
  *
  * Desempenho: é uma única imagem estática. Na landing ela tem um parallax leve, que só move
- * a camada pronta pela GPU (sem repintar). No workspace fica parada e mais escura.
+ * a camada pronta pela GPU (sem repintar). No workspace fica parada e mais escura;
+ * com `aberto` (Biblioteca) o véu é mais leve e a pintura aparece mais.
  */
-export function Sky({ dim = false, scrollParallax = false }: { dim?: boolean; scrollParallax?: boolean; theme?: string }) {
+export function Sky({ dim = false, aberto = false, scrollParallax = false }: { dim?: boolean; aberto?: boolean; scrollParallax?: boolean; theme?: string }) {
   const mx = useMotionValue(0)
   const my = useMotionValue(0)
   const px = useSpring(mx, { stiffness: 40, damping: 20 })
@@ -17,7 +19,8 @@ export function Sky({ dim = false, scrollParallax = false }: { dim?: boolean; sc
   const { scrollY } = useScroll()
   const py = useTransform([pyPointer, scrollY] as MotionValue<number>[], ([a, s]: number[]) => a + (scrollParallax ? -s * 0.06 : 0))
   const { prefs, customBg } = usePrefs()
-  const still = dim || lowPower()
+  const still = dim || !scrollParallax || lowPower()
+  const cena = cenaDe(prefs.fundo)
   const fundo = prefs.fundo === 'minha' && !customBg ? 'paisagem' : prefs.fundo
 
   useEffect(() => {
@@ -39,13 +42,14 @@ export function Sky({ dim = false, scrollParallax = false }: { dim?: boolean; sc
   }, [mx, my, still])
 
   return (
-    <div className={`sky ${dim ? 'dim' : ''}`} aria-hidden="true">
+    <div className={`sky ${dim ? 'dim' : ''} ${aberto ? 'aberto' : ''}`} aria-hidden="true">
       {fundo !== 'liso' && (
         <motion.div className={`sky-layer sky-art fundo-${fundo}`} style={still ? undefined : { x: px, y: py }}>
-          {fundo === 'paisagem' && (
+          {(cena || fundo === 'paisagem') && (
             <img
-              src="./arte/paisagem-1600.webp"
-              srcSet="./arte/paisagem-960.webp 960w, ./arte/paisagem-1600.webp 1600w"
+              key={cena?.id ?? 'paisagem'}
+              src={cena && cena.id !== 'paisagem' ? `./arte/${cena.id}.webp` : './arte/paisagem-1600.webp'}
+              srcSet={srcSetDaCena(cena?.id ?? 'paisagem')}
               sizes="100vw"
               alt=""
               decoding="async"

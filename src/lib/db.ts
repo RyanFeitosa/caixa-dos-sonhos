@@ -48,6 +48,8 @@ export interface LayoutSettings {
   dropCap: boolean
   chapterOrnament: boolean
   paragraphSpacing: number
+  /** Evita que a primeira ou a última linha de um parágrafo fique sozinha na página. */
+  keepLines?: boolean
 }
 
 export interface Book extends Base {
@@ -69,6 +71,8 @@ export interface Book extends Base {
   wordGoal: number
   dailyGoal: number
   layout?: Partial<LayoutSettings>
+  /** Blocos extras de anotação ao lado do capítulo: o nome vale para o livro todo, o texto é de cada capítulo. */
+  noteBlocks?: { id: string; name: string }[]
 }
 
 export interface Chapter extends Base {
@@ -81,7 +85,14 @@ export interface Chapter extends Base {
   /** Anotações e resumo do capítulo (painel lateral do Manuscrito). */
   notes?: string
   summary?: string
+  /** Texto dos blocos extras de anotação (id do bloco em Book.noteBlocks → texto). */
+  blocks?: Record<string, string>
+  subtitle?: string
+  status?: ChapterStatus
+  /** Ilustração de página inteira, impressa à esquerda da abertura do capítulo. */
+  plate?: string | null
 }
+export type ChapterStatus = 'rascunho' | 'revisao' | 'pronto'
 
 export interface Character extends Base {
   bookId: string
@@ -131,6 +142,30 @@ export interface LegendKind { name: string; color: string; dashed?: boolean }
 export interface Board extends Base {
   bookId: string
   cards: BoardCard[]
+  legend: LegendKind[]
+}
+
+/** Quadro de enredo (Enredo › Quadro): acontecimentos, fichas, imagens e textos ligados por fios. */
+export interface PlotCard {
+  id: string
+  type: 'card' | 'ficha' | 'img' | 'text'
+  x: number
+  y: number
+  title?: string
+  text?: string
+  color?: string
+  image?: string
+  ref?: { table: 'characters' | 'places' | 'entries'; id: string }
+  /** Acontecimento da linha do tempo criado pelo "+ Quando". */
+  eventId?: string | null
+}
+export interface PlotLink { id: string; from: string; to: string; kind: string; note?: string }
+export interface Plot extends Base {
+  bookId: string
+  name: string
+  order: number
+  cards: PlotCard[]
+  links: PlotLink[]
   legend: LegendKind[]
 }
 
@@ -188,6 +223,8 @@ export interface Cover extends Base {
   backTitle?: string
   flapRight?: string
   barcode: boolean
+  /** Acabamento mostrado na capa em 3D. */
+  finish?: string
 }
 
 /** Idioma inventado (aba Línguas do Universo). */
@@ -438,6 +475,7 @@ class CaixaDB extends Dexie {
   timelines!: Table<TimelineLine, string>
   trees!: Table<ContentTree, string>
   whiteboards!: Table<Whiteboard, string>
+  plots!: Table<Plot, string>
 
   constructor() {
     super('caixa-dos-sonhos')
@@ -465,6 +503,7 @@ class CaixaDB extends Dexie {
     this.version(7).stores({ timelines: 'id, bookId, ownerId' })
     this.version(8).stores({ trees: 'id, bookId, ownerId' })
     this.version(9).stores({ whiteboards: 'id, bookId, ownerId' })
+    this.version(12).stores({ plots: 'id, bookId, ownerId' })
   }
 }
 
@@ -472,7 +511,7 @@ export const db = new CaixaDB()
 
 export type SyncedTable =
   | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
-  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers' | 'entries' | 'timelines' | 'trees' | 'whiteboards'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers' | 'entries' | 'timelines' | 'trees' | 'whiteboards' | 'plots'
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

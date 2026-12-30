@@ -25,7 +25,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'diagramacao', n: 3, label: 'Diagramação', title: 'Diagramação', sub: 'O estúdio de pré-impressão do seu livro.', Icon: IconLayout, component: lazy(() => import('../modules/diagramacao/Diagramacao')) },
   { id: 'progresso', n: 4, label: 'Progresso', title: 'Progresso', sub: 'Metas, histórico e arcos narrativos.', Icon: IconProgress, component: lazy(() => import('../modules/progresso/Progresso')) },
   { id: 'manuscrito', n: 5, label: 'Manuscrito', title: 'Manuscrito', sub: 'Só você e a página.', Icon: IconQuill, component: lazy(() => import('../modules/manuscrito/Manuscrito')) },
-  { id: 'roteiro', n: 6, label: 'Roteiro', title: 'Roteiro', sub: 'Cenas e capítulos no quadro de cortiça.', Icon: IconBoard, component: lazy(() => import('../modules/roteiro/Roteiro')) },
+  { id: 'roteiro', n: 6, label: 'Enredo', title: 'Enredo', sub: 'Quadro, linha do tempo, família e cenas.', Icon: IconBoard, component: lazy(() => import('../modules/roteiro/Enredo')) },
   { id: 'musica', n: 7, label: 'Música', title: 'Atmosfera', sub: 'A trilha sonora de cada cena.', Icon: IconMusic, component: lazy(() => import('../modules/musica/Musica')) },
   { id: 'reservado-8', n: 8, label: 'Línguas', title: 'Línguas', sub: 'Idiomas do mundo, dentro do Universo.', Icon: IconTower, component: lazy(() => import('../modules/universo/lingua/Atalho')) },
   { id: 'reservado-9', n: 9, label: 'Sábios', title: 'Biblioteca dos Sábios', sub: 'Espaço reservado para um novo módulo.', Icon: IconScroll, reserved: true },
