@@ -131,6 +131,28 @@ export interface Board extends Base {
   legend: LegendKind[]
 }
 
+/** Capa aberta do livro (Diagramação › Capa). */
+export type CoverSlot = 'inteira' | 'orelhaEsq' | 'contracapa' | 'lombada' | 'capa' | 'orelhaDir'
+export interface CoverImage { src: string; w: number; h: number; zoom: number; x: number; y: number }
+export interface Cover extends Base {
+  bookId: string
+  paper: string
+  pagesOverride?: number | null
+  flaps: boolean
+  flapW: number
+  bleed: number
+  mode: 'inteira' | 'partes'
+  images: Partial<Record<CoverSlot, CoverImage>>
+  bg: string
+  ink: string
+  titlePos: 'alto' | 'centro' | 'baixo'
+  titleSize: number
+  series?: string
+  backTitle?: string
+  flapRight?: string
+  barcode: boolean
+}
+
 /** Idioma inventado (aba Línguas do Universo). */
 export interface Language extends Base {
   bookId: string
@@ -275,6 +297,7 @@ class CaixaDB extends Dexie {
   stats!: Table<DailyStat, string>
   boards!: Table<Board, string>
   languages!: Table<Language, string>
+  covers!: Table<Cover, string>
 
   constructor() {
     super('caixa-dos-sonhos')
@@ -297,6 +320,7 @@ class CaixaDB extends Dexie {
       stats: 'id, [ownerId+bookId], date',
     })
     this.version(2).stores({ boards: 'id, bookId, ownerId', languages: 'id, bookId, ownerId' })
+    this.version(3).stores({ covers: 'id, bookId, ownerId' })
   }
 }
 
@@ -304,7 +328,7 @@ export const db = new CaixaDB()
 
 export type SyncedTable =
   | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
-  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers'
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

@@ -1,15 +1,15 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useDeferredValue, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { useWorkspace } from '../../auth/session'
 import type { LayoutSettings } from '../../lib/db'
 import { repos } from '../../lib/repository'
 import { Field, ModuleHead, Pill, Tabs, downloadBlob, useToast } from '../../components/ui'
 import { IconDownload } from '../../components/icons'
 import { DEFAULT_LAYOUT, FONTS, MM, TRIMS, pageCss, pageInner, paginate, type Page } from './paginate'
-import { buildEpub, exportPdf, printDocument } from './exporters'
+import { buildEpub, exportPdf } from './exporters'
+const CoverStudio = lazy(() => import('./Capa'))
 
-const PAPER_MM_PER_PAGE = 0.06 // pólen 80 g ≈ 0,12 mm por folha
 
 function Range({ label, value, min, max, step = 1, unit = 'mm', onChange }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (v: number) => void }) {
   return (
@@ -56,8 +56,7 @@ export default function Diagramacao() {
   )
   const trim = TRIMS[s.trim]
   const pw = trim.w * MM, ph = trim.h * MM
-  const spineMm = Math.max(3, pages.length * PAPER_MM_PER_PAGE)
-  const k = useFit(stage, view === 'miolo' ? pw * 2 + 8 : (trim.w * 2 + spineMm + 6) * MM, view === 'miolo' ? ph : (trim.h + 6) * MM)
+  const k = useFit(stage, pw * 2 + 8, ph)
 
   const spreads = useMemo(() => {
     const out: (Page | null)[][] = [[null, pages[0] ?? null]]
@@ -86,26 +85,15 @@ export default function Diagramacao() {
     try { downloadBlob(buildEpub(book, chapters, s), `${book.title}.epub`); toast('EPUB gerado.') }
     catch { toast('Não consegui gerar o EPUB.') }
   }
-  const coverW = trim.w * 2 + spineMm + 6, coverH = trim.h + 6
-  const coverHtml = () => `<div class="cover-flat" style="width:${coverW}mm;height:${coverH}mm;background:${book.coverColor};color:${book.accentColor}">
-    <div class="cv-back" style="left:3mm;top:3mm;width:${trim.w}mm;height:${trim.h}mm">${book.synopsis ? `<p>${book.synopsis.replace(/[<>&]/g, '')}</p>` : ''}</div>
-    <div class="cv-spine" style="left:${3 + trim.w}mm;top:3mm;width:${spineMm}mm;height:${trim.h}mm"><span>${book.title.replace(/[<>&]/g, '')}</span></div>
-    <div class="cv-front" style="left:${3 + trim.w + spineMm}mm;top:3mm;width:${trim.w}mm;height:${trim.h}mm"><i>❦</i><h1>${book.title.replace(/[<>&]/g, '')}</h1>${book.subtitle ? `<p>${book.subtitle.replace(/[<>&]/g, '')}</p>` : ''}<b>${book.author.replace(/[<>&]/g, '')}</b></div>
-  </div>`
-  const onCoverPdf = async () => {
-    try { await printDocument(`<div class="sheet">${coverHtml()}</div>`, COVER_CSS, coverW, coverH) }
-    catch { toast('A impressão não pôde ser aberta aqui. No app instalado ela funciona.') }
-  }
-
   return (
     <>
       <ModuleHead title="Diagramação" sub="Ajuste o miolo e veja o livro aberto, como vai sair da gráfica.">
         <Tabs id="diag" value={view} onChange={setView} items={[{ id: 'miolo', label: 'Miolo' }, { id: 'capa', label: 'Capa' }]} />
-        <Pill onClick={onEpub}><IconDownload width={16} /> EPUB</Pill>
-        <Pill variant="primary" onClick={view === 'miolo' ? onPdf : onCoverPdf}><IconDownload width={16} /> PDF de gráfica</Pill>
+        {view === 'miolo' && <Pill onClick={onEpub}><IconDownload width={16} /> EPUB</Pill>}
+        {view === 'miolo' && <Pill variant="primary" onClick={onPdf}><IconDownload width={16} /> PDF de gráfica</Pill>}
       </ModuleHead>
 
-      <div className="diag">
+      {view === 'capa' ? <Suspense fallback={<p className="muted">Abrindo a capa…</p>}><CoverStudio book={book} trim={trim} autoPages={Math.max(8, pages.length + (pages.length % 2))} /></Suspense> : <div className="diag">
         <aside className="diag-panel glass">
           <Field label="Formato">
             <select className="select" value={s.trim} onChange={(e) => set('trim', e.target.value as LayoutSettings['trim'])}>
@@ -149,9 +137,8 @@ export default function Diagramacao() {
         </aside>
 
         <section className="diag-stage glass" ref={setStage}>
-          <style>{pageCss(deferred, '.bp')}{COVER_CSS}</style>
-          {view === 'miolo' ? (
-            <>
+          <style>{pageCss(deferred, '.bp')}</style>
+          <>
               <AnimatePresence mode="wait">
                 <motion.div key={spread} className="spread-view" style={{ width: pw * 2 + 8, height: ph, scale: k }}
                   initial={{ opacity: 0, rotateY: -8 }} animate={{ opacity: 1, rotateY: 0 }} exit={{ opacity: 0, rotateY: 8 }} transition={{ duration: 0.35 }}>
@@ -166,29 +153,9 @@ export default function Diagramacao() {
                 <small className="muted">{pages.length ? `Páginas ${cur[0]?.n ?? ''}${cur[0] && cur[1] ? '–' : ''}${cur[1]?.n ?? ''} de ${pages.length}` : 'Paginando…'}</small>
                 <Pill size="small" className="icon" onClick={() => setSpread((x) => Math.min(spreads.length - 1, x + 1))} aria-label="Próximas páginas">›</Pill>
               </div>
-            </>
-          ) : (
-            <>
-              <div style={{ position: 'absolute', left: '50%', top: 'calc(50% - 18px)', transform: `translate(-50%, -50%) scale(${k})` }} dangerouslySetInnerHTML={{ __html: coverHtml() }} />
-              <div className="diag-nav"><small className="muted">Capa aberta com 3 mm de sangria · lombada de {spineMm.toFixed(1).replace('.', ',')} mm para {pages.length} páginas</small></div>
-            </>
-          )}
+          </>
         </section>
-      </div>
+      </div>}
     </>
   )
 }
-
-const COVER_CSS = `
-.cover-flat{position:relative;box-shadow:0 30px 60px rgba(0,0,0,.4);font-family:'Cormorant Garamond',serif;background-image:linear-gradient(135deg,rgba(255,255,255,.08),rgba(0,0,0,.25))}
-.cover-flat>div{position:absolute;box-sizing:border-box}
-.cover-flat::after{content:'';position:absolute;inset:3mm;border:1px dashed rgba(255,255,255,.35);pointer-events:none}
-.cv-front{display:grid;place-items:center;align-content:center;text-align:center;gap:4mm;padding:14mm;border:1.2mm double currentColor;background-clip:content-box}
-.cv-front h1{font-family:Cinzel,serif;font-weight:500;font-size:11mm;line-height:1.1;margin:0;text-transform:uppercase}
-.cv-front p{margin:0;font-style:italic;font-size:6mm}
-.cv-front i{font-style:normal;font-size:8mm}
-.cv-front b{font-family:Cinzel,serif;font-weight:500;letter-spacing:.2em;font-size:4mm;margin-top:20mm;text-transform:uppercase}
-.cv-spine{display:grid;place-items:center;border-left:1px dashed rgba(255,255,255,.3);border-right:1px dashed rgba(255,255,255,.3)}
-.cv-spine span{writing-mode:vertical-rl;font-family:Cinzel,serif;font-size:4mm;letter-spacing:.15em;text-transform:uppercase;white-space:nowrap}
-.cv-back{padding:22mm 16mm;color:rgba(250,240,220,.9);font-size:4.6mm;line-height:1.45}
-`
