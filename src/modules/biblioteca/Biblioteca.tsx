@@ -159,7 +159,7 @@ export default function Biblioteca() {
                 <button key={b.id} type="button" className={`rec-livro ${b.id === book.id ? 'on' : ''}`} aria-current={b.id === book.id ? 'true' : undefined} onClick={() => setBookId(b.id)}>
                   <span className="rec-palco"><LivroCss book={b} h={132} w={88} d={Math.round(Math.min(26, 14 + w / 9000))} className="pose" /></span>
                   <b className="serif">{b.title}</b>
-                  <small>{counts.chapters[b.id] ?? 0} cap., {num(w)} palavras</small>
+                  <small>{counts.chapters[b.id] ?? 0} cap., {w >= 10000 ? `${num(Math.round(w / 1000))} mil` : num(w)} pal.</small>
                   <Barra pct={Math.min(100, (w / Math.max(1, b.wordGoal)) * 100)} />
                 </button>
               )

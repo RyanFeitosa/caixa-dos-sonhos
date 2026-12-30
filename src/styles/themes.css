@@ -89,10 +89,19 @@
 :root[data-cenario-blur='leve'] .sky.dim .sky-art img { filter: blur(5px); }
 :root[data-cenario-blur='forte'] .sky.dim .sky-art img { filter: blur(16px); }
 
+/* Nas telas de trabalho há texto solto sobre a pintura: o véu fecha mais. */
+:root .sky.dim:not(.aberto) .sky-veil { opacity: min(1, calc(1.56 - var(--fundo-visivel, 0.7))); }
+:root[data-tema='glass'] .sky.dim:not(.aberto) .sky-veil { opacity: min(1, calc(1.42 - var(--fundo-visivel, 0.7))); }
+:root:not([data-tema='claro']) :is(.module-head, .uni-nav, .uni-main) { text-shadow: 0 1px 8px color-mix(in srgb, var(--bg) 70%, transparent); }
+/* texto pequeno que fica direto sobre a pintura usa a tinta mais forte */
+:root :is(.uni-sub button, .uni-nav-item small) { color: var(--ink-soft); }
+:root :is(.module-head p, .uni-nav-item > button) { color: color-mix(in srgb, var(--ink) 88%, var(--bg)); }
+:root .uni-main :is(.glass, button.on, .fc-portrait) { text-shadow: none; }
+
 /* Na Biblioteca a pintura é parte da cena: véu mais leve, escuro só onde há texto solto. */
 .sky .sky-veil { transition: opacity .6s; }
-.sky.aberto .sky-veil { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 62%, transparent) 0, color-mix(in srgb, var(--bg) 26%, transparent) 26%, color-mix(in srgb, var(--bg) 34%, transparent) 55%, color-mix(in srgb, var(--bg) 82%, transparent) 100%); }
-:root[data-tema='claro'] .sky.aberto .sky-veil { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 86%, transparent), color-mix(in srgb, var(--bg) 62%, transparent) 30%, color-mix(in srgb, var(--bg) 86%, transparent)); }
+.sky.sky.dim.aberto .sky-veil { opacity: min(1, calc(1.7 - var(--fundo-visivel, 0.7))); background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 66%, transparent) 0, color-mix(in srgb, var(--bg) 42%, transparent) 24%, color-mix(in srgb, var(--bg) 44%, transparent) 50%, color-mix(in srgb, var(--bg) 68%, transparent) 68%, color-mix(in srgb, var(--bg) 82%, transparent) 100%); }
+:root[data-tema='claro'] .sky.sky.dim.aberto .sky-veil { background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 80%, transparent), color-mix(in srgb, var(--bg) 58%, transparent) 30%, color-mix(in srgb, var(--bg) 62%, transparent) 55%, color-mix(in srgb, var(--bg) 76%, transparent) 72%, color-mix(in srgb, var(--bg) 86%, transparent)); }
 
 /* Troca de cenário: uma dissolução só, feita pela GPU. */
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .65s; animation-timing-function: ease; }

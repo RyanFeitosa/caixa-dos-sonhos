@@ -123,7 +123,7 @@ export function PrateleiraView({ salvo, salvar, livros, atual, palavras, escolhe
         <h2>Minha prateleira</h2>
         <div className="prat-acoes" ref={ordensRef}>
           <button type="button" className="txtbtn" onClick={() => setOrdens((o) => !o)} aria-expanded={ordens} aria-haspopup="menu"><IconSort width={16} /> Arrumar</button>
-          <button type="button" className="txtbtn" onClick={() => setMontando((m) => !m)} aria-expanded={montando}><IconBrush width={16} /> Personalizar</button>
+          <button type="button" className="txtbtn" onClick={(e) => { if (!montando && innerWidth <= 760) e.currentTarget.closest('.prat')?.scrollIntoView({ block: 'start', behavior: 'smooth' }); setMontando((m) => !m) }} aria-expanded={montando}><IconBrush width={16} /> Personalizar</button>
           <AnimatePresence>
             {ordens && (
               <motion.div className="prat-ordens glass glass-strong menu" role="menu" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .15 }}>

@@ -45,7 +45,7 @@
 .dest-botoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 
 /* ---------- Livro em volume (CSS 3D) ---------- */
-.lv { position: relative; display: block; width: var(--d); height: var(--h); perspective: 900px; }
+.lv { text-shadow: none; position: relative; display: block; width: var(--d); height: var(--h); perspective: 900px; }
 .lv-corpo { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 0 100%; transition: transform .5s cubic-bezier(.2, .85, .25, 1); }
 .lv-lombada, .lv-capa, .lv-topo { position: absolute; top: 0; backface-visibility: hidden; }
 .lv-lombada { left: 0; width: var(--d); height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 9px 0; border-radius: 3px 3px 1px 1px; color: var(--ca); overflow: hidden;
@@ -92,6 +92,7 @@
 .prat-item.on .lv-exposto { box-shadow: 0 -3px 0 -1px var(--gold); }
 .prat-escrever { position: absolute; z-index: 5; left: calc(var(--w) / 2 + 14px); bottom: 16px; transform: translate(calc(-50% + var(--dx, 0px)), 8px); opacity: 0; pointer-events: none; border: 0; border-radius: 999px; padding: 7px 16px; background: rgba(12, 9, 8, .86); color: #ffe9b8; font-size: 13px; font-weight: 600; cursor: pointer; transition: opacity .2s .08s, transform .3s .05s, background .2s; }
 .de-frente .prat-escrever { left: 50%; }
+@media (hover: none), (max-width: 760px) { .prat-escrever { display: none; } }
 .prat-escrever:hover { background: var(--acao); color: var(--acao-ink); }
 /* puxar da prateleira: a lombada gira e mostra a capa */
 @media (hover: hover) {
@@ -110,7 +111,7 @@
 .montando .prat-item.arrastando { z-index: 8; cursor: grabbing; filter: brightness(1.2) drop-shadow(0 10px 14px rgba(0, 0, 0, .6)); }
 
 /* ---------- Gaveta: montar a prateleira ---------- */
-.gaveta { position: fixed; z-index: 48; left: 10px; top: calc(var(--topo-h) + 6px); bottom: 10px; width: min(350px, calc(100vw - 20px)); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; border-radius: 24px; overflow: hidden; background: color-mix(in srgb, var(--bg) 95%, transparent); }
+.gaveta { position: fixed; z-index: 48; left: 10px; top: calc(var(--topo-h) + 6px); bottom: 10px; width: min(350px, calc(100vw - 20px)); display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; border-radius: 24px; overflow: hidden; background: var(--bg) !important; }
 .gaveta header { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 8px 20px; }
 .gaveta h2 { margin: 0; font: 500 17px 'Cinzel', serif; }
 .gav-abas { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
@@ -155,7 +156,7 @@
 .rec-palco .lv { filter: drop-shadow(10px 8px 9px rgba(0, 0, 0, .45)); }
 .rec-livro:hover .lv.pose .lv-corpo { transform: translateY(-5px) rotateY(-84deg) scale(1.03); }
 .rec-livro > b { margin-top: 7px; font-size: 16px; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rec-livro > small { font-size: 12px; color: var(--ink-soft); }
+.rec-livro > small { white-space: nowrap; font-size: 12px; color: var(--ink-soft); }
 .rec-livro .bar { width: 78px; height: 3px; margin-top: 6px; background: color-mix(in srgb, var(--ink) 22%, transparent); }
 .rec-livro.on > b { color: var(--gold); }
 .rec-novo .rec-palco { padding: 0; place-items: end center; }
@@ -206,3 +207,12 @@
   .dest-num > div { padding: 0 9px; }
   .lib-cab p { font-size: 16.5px; }
 }
+
+/* capas pequenas: só o título, no tamanho que cabe */
+.rec-livro .cover2d, .lv-capa .cover2d, .lv-exposto .cover2d { padding: 14% 12%; }
+.rec-livro .cover2d-title, .lv-capa .cover2d-title, .lv-exposto .cover2d-title { max-width: 100%; font-size: 10px; letter-spacing: 0; overflow-wrap: break-word; hyphens: auto; }
+.rec-livro .cover2d-author { display: none; }
+.rec-livro > small, .lib-titulo > :is(small, span) { color: color-mix(in srgb, var(--ink) 90%, var(--bg)); }
+:root:not([data-tema='claro']) .rec-livro.on > b { color: color-mix(in srgb, var(--gold) 70%, #fff); }
+:root[data-tema='claro'] .rec-livro.on > b { color: color-mix(in srgb, var(--gold) 70%, #000); }
+.prat { scroll-margin-top: calc(var(--topo-h) + 8px); }
