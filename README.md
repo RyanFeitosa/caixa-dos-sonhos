@@ -33,7 +33,7 @@ src/
   workspace/       shell do workspace, dock e registro dos 10 módulos (modules.tsx)
   modules/
     biblioteca/    estante + livro 3D (React Three Fiber) girável 360°
-    universo/      personagens, diagrama de relações, locais, linha do tempo, mapas, época e regras
+    universo/      personagens, relações, quadro branco (branco/), árvores (arvores/), linhas do tempo (tempo/), locais, objetos e criaturas, mapas, época e regras
     diagramacao/   paginação real (mede o texto), prévia do livro aberto, capa com lombada calculada, PDF e EPUB
     progresso/     metas, últimos 14 dias, capítulos, arcos narrativos, histórico
     manuscrito/    editor com formatação literária automática, capítulos, modo foco, importação .docx, assistente
