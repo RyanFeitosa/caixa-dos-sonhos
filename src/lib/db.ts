@@ -201,11 +201,33 @@ export interface MapPin {
   placeId?: string | null
 }
 
+/** Marca do mapa interativo. Pontos em fração da largura e da altura do mapa (0..1). */
+export type MapMarkKind = 'ponto' | 'texto' | 'linha' | 'area' | 'circulo'
+export interface MapMark {
+  id: string
+  kind: MapMarkKind
+  pts: [number, number][]
+  /** Raio do círculo, em fração da largura do mapa. */
+  r?: number
+  icon?: string
+  color: string
+  title: string
+  note?: string
+  /** Ficha ou outro mapa que a marca abre. */
+  link?: { type: 'place' | 'char' | 'map'; id: string } | null
+  dashed?: boolean
+  size?: number
+  /** Mostrar o nome ao lado do marcador. */
+  label?: boolean
+}
+
 export interface WorldMap extends Base {
   bookId: string
   name: string
   image: string
   pins: MapPin[]
+  /** Marcas do mapa interativo (os `pins` antigos são lidos como marcadores enquanto não houver marcas). */
+  marks?: MapMark[]
 }
 
 export interface WorldRule extends Base {

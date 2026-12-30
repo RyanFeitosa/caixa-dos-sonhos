@@ -13,24 +13,25 @@ export const GW = 240
 export const GH = 150
 export const CELL = W / GW // ≈ 6,67 unidades do mapa por célula
 
-export const T = { AGUA: 0, TERRA: 1, FLORESTA: 2, MONTANHA: 3, COLINAS: 4, GELO: 5, VULCAO: 6, DESERTO: 7, PANTANO: 8, FOGO: 9 } as const
+export const T = { AGUA: 0, TERRA: 1, FLORESTA: 2, MONTANHA: 3, COLINAS: 4, GELO: 5, VULCAO: 6, DESERTO: 7, PANTANO: 8, FOGO: 9, RIO: 10 } as const
 export type T = (typeof T)[keyof typeof T]
 
 export interface Brush { id: T; label: string; hint: string; swatch: string }
 export const BRUSHES: Brush[] = [
-  { id: T.AGUA, label: 'Água', hint: 'Mares, baías e lagos (também apaga terra)', swatch: '#d4c39c' },
+  { id: T.AGUA, label: 'Mar', hint: 'Mares, baías e lagos fundos (também apaga terra)', swatch: '#d4c39c' },
+  { id: T.RIO, label: 'Rio', hint: 'Igual ao mar, só que raso: abre rios e lagoas na terra e deságua sozinho no mar', swatch: '#e2d5b1' },
   { id: T.TERRA, label: 'Terra', hint: 'Desenha continentes e ilhas; sobre detalhes, limpa', swatch: '#f1e6cb' },
-  { id: T.FLORESTA, label: 'Floresta', hint: 'Árvores a pena sobre a terra', swatch: '#cfc59c' },
-  { id: T.MONTANHA, label: 'Montanhas', hint: 'Cordilheiras com sombra hachurada', swatch: '#b7a582' },
-  { id: T.COLINAS, label: 'Colinas', hint: 'Relevo baixo e ondulado', swatch: '#ddd0ac' },
-  { id: T.GELO, label: 'Gelo', hint: 'Geleiras e terras congeladas', swatch: '#e9eeec' },
-  { id: T.VULCAO, label: 'Vulcão', hint: 'Cones com cratera, lava e fumaça', swatch: '#a8644c' },
+  { id: T.FLORESTA, label: 'Floresta', hint: 'Pinheiros a pena, soltos ou em bosque', swatch: '#cfc59c' },
+  { id: T.MONTANHA, label: 'Montanha', hint: 'Picos e cordilheiras: maiores no meio do traço, menores nas bordas', swatch: '#b7a582' },
+  { id: T.COLINAS, label: 'Colinas', hint: 'Morros arredondados com capim', swatch: '#ddd0ac' },
+  { id: T.GELO, label: 'Neve', hint: 'Terras geladas com montes de neve', swatch: '#e9eeec' },
+  { id: T.VULCAO, label: 'Vulcão', hint: 'Crateras com fumaça', swatch: '#a8644c' },
   { id: T.DESERTO, label: 'Deserto', hint: 'Areia pontilhada e dunas', swatch: '#ecd7a2' },
-  { id: T.PANTANO, label: 'Pântano', hint: 'Juncos e poças', swatch: '#c9c9a0' },
-  { id: T.FOGO, label: 'Fogo', hint: 'Terras em chamas e campos de lava', swatch: '#d9774e' },
+  { id: T.PANTANO, label: 'Pântano', hint: 'Taboas, juncos e poças', swatch: '#c9c9a0' },
+  { id: T.FOGO, label: 'Fogo', hint: 'Terras em chamas, fogueiras e fumaça', swatch: '#d9774e' },
 ]
 
-export const isLand = (t: number) => t !== T.AGUA
+export const isLand = (t: number) => t !== T.AGUA && t !== T.RIO
 
 /* ---------- ruído determinístico ---------- */
 export function hash(x: number, y: number, s = 0): number {
@@ -52,7 +53,7 @@ export const fbm = (x: number, y: number, s = 0) => noise(x, y, s) * 0.55 + nois
 /* ---------- pincel ---------- */
 /** Pinta um círculo de raio r (unidades do mapa) com borda irregular, como um traço de pena. */
 export function paint(cells: Uint8Array, wx: number, wy: number, r: number, t: T): boolean {
-  const ci = wx / CELL, cj = wy / CELL, rc = r / CELL
+  const ci = wx / CELL, cj = wy / CELL, rc = Math.max(r / CELL, t === T.RIO ? 1 : 0)
   let changed = false
   const i0 = Math.max(0, Math.floor(ci - rc * 1.4)), i1 = Math.min(GW - 1, Math.ceil(ci + rc * 1.4))
   const j0 = Math.max(0, Math.floor(cj - rc * 1.4)), j1 = Math.min(GH - 1, Math.ceil(cj + rc * 1.4))
@@ -65,7 +66,8 @@ export function paint(cells: Uint8Array, wx: number, wy: number, r: number, t: T
       const k = j * GW + i
       const cur = cells[k]
       let next: number = t
-      if (t !== T.AGUA && t !== T.TERRA && cur === T.AGUA) continue // detalhes só sobre a terra
+      if (t === T.RIO && cur === T.AGUA) continue // o rio deságua no mar, não o cobre
+      if (t !== T.AGUA && t !== T.TERRA && !isLand(cur) && t !== T.RIO) continue // detalhes só sobre a terra
       if (cur === next) continue
       cells[k] = next
       changed = true

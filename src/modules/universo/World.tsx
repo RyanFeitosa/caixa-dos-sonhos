@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { repos } from '../../lib/repository'
 import type { Place, TimelineEvent, WorldRule } from '../../lib/db'
 import { Empty, Field, Pill, Sheet, readImage } from '../../components/ui'
@@ -8,9 +8,14 @@ import { IconPlus, IconTrash } from '../../components/icons'
 
 type P = { bookId: string; ownerId: string }
 
-export function Places({ bookId, ownerId }: P) {
+export function Places({ bookId, ownerId, openId, onOpened }: P & { openId?: string | null; onOpened?: () => void }) {
   const list = useLiveQuery(() => repos.places.listByBook(bookId), [bookId])
   const [edit, setEdit] = useState<Place | null>(null)
+  // vindo do mapa interativo ("Abrir ficha")
+  useEffect(() => {
+    const p = openId && list?.find((x) => x.id === openId)
+    if (p) { setEdit(p); onOpened?.() }
+  }, [openId, list, onOpened])
   if (!list) return null
   const add = async () => setEdit(await repos.places.create(ownerId, { bookId, name: 'Novo local', kind: '', description: '', image: null }))
   const save = async () => {

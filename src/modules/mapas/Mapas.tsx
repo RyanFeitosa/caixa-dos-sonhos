@@ -5,10 +5,10 @@ import { repos } from '../../lib/repository'
 import { uid, type WorldMap } from '../../lib/db'
 import { Empty, ModuleHead, Pill, downloadBlob, useToast } from '../../components/ui'
 import {
-  IconBrush, IconCube, IconCursor, IconDownload, IconHand, IconPin, IconPlus, IconRedo, IconRiver, IconText, IconTrash, IconUndo, IconMap,
+  IconBrush, IconCube, IconCursor, IconDownload, IconHand, IconPin, IconPlus, IconRedo, IconText, IconTrash, IconUndo, IconMap,
 } from '../../components/icons'
 import { BRUSHES, GH, GW, H, T, W, decodeCells, encodeCells, generate, paint } from './terrain'
-import { brushPreview } from './sprites'
+import { brushPreview, loadSprites } from './sprites'
 import {
   DEFAULT_OPTS, LABEL_STYLES, SYMBOLS, buildGeo, labelBox, render, renderToCanvas,
   type Geo, type LabelStyle, type MapDraw, type MapLabel, type MapPath, type MapSymbol, type PathKind, type SymbolKind, type View,
@@ -17,25 +17,39 @@ import '../../styles/mapas.css'
 
 const Map3D = lazy(() => import('./Map3D'))
 
-type Tool = 'pincel' | 'mao' | 'rio' | 'estrada' | 'fronteira' | 'texto' | 'simbolo' | 'selecionar'
+type Tool = 'pincel' | 'mao' | 'estrada' | 'fronteira' | 'texto' | 'simbolo' | 'selecionar'
 type Over = Omit<MapDraw, 'cells'>
 interface Snap { cells: Uint8Array; over: Over }
 
 const emptyOver = (): Over => ({ v: 1, labels: [], symbols: [], paths: [], opts: { ...DEFAULT_OPTS } })
-const PATH_TOOLS: Record<string, PathKind> = { rio: 'rio', estrada: 'estrada', fronteira: 'fronteira' }
+const PATH_TOOLS: Record<string, PathKind> = { estrada: 'estrada', fronteira: 'fronteira' }
 const DEFAULT_TEXT: Record<LabelStyle, string> = { reino: 'Novo reino', regiao: 'Nova região', mar: 'Mar sem nome', cidade: 'Vila' }
 
 function newDraw(): MapDraw { return { ...emptyOver(), cells: encodeCells(new Uint8Array(GW * GH)) } }
 
-export default function Mapas({ embedded = false }: { embedded?: boolean }) {
+interface Props {
+  embedded?: boolean
+  selected?: string | null
+  onSelect?: (id: string | null) => void
+  /** Abre este mapa no modo interativo. */
+  onExplore?: (id: string) => void
+}
+
+export default function Mapas({ embedded = false, selected, onSelect, onExplore }: Props) {
   const { book, ownerId } = useWorkspace()
   const toast = useToast()
   const maps = useLiveQuery(async () => (book ? (await repos.maps.listByBook(book.id)).filter((m) => (m as WorldMap & { draw?: MapDraw }).draw) : []), [book?.id])
   const places = useLiveQuery(async () => (book ? repos.places.listByBook(book.id) : []), [book?.id]) ?? []
-  const [selId, setSelId] = useState<string | null>(null)
+  const [selId, setSelRaw] = useState<string | null>(selected ?? null)
+  const setSelId = (id: string | null) => { setSelRaw(id); onSelect?.(id) }
   const current = (maps?.find((m) => m.id === selId) ?? maps?.[0]) as (WorldMap & { draw?: MapDraw }) | undefined
 
+  const [ready, setReady] = useState<boolean | 'erro'>(false)
+  useEffect(() => { let on = true; loadSprites().then(() => on && setReady(true), () => on && setReady('erro')); return () => { on = false } }, [])
+
   if (!book || !maps) return null
+  if (ready === 'erro') return <Empty title="Não deu para abrir os pincéis">Recarregue a página para tentar de novo. Seus mapas continuam salvos.</Empty>
+  if (!ready) return <p className="muted">Molhando a pena…</p>
 
   const create = async (gen = false) => {
     const d = newDraw()
@@ -57,16 +71,16 @@ export default function Mapas({ embedded = false }: { embedded?: boolean }) {
       })()}
       {!current?.draw ? (
         <Empty title="Nenhum mapa desenhado ainda" action={<div className="row"><Pill variant="primary" onClick={() => create(false)}><IconBrush width={16} /> Começar no mar</Pill><Pill onClick={() => create(true)}><IconMap width={16} /> Gerar um continente</Pill></div>}>
-          O mapa começa todo em água. Escolha o pincel de Terra para desenhar continentes e ilhas, depois Montanhas, Florestas, Gelo, Vulcões… e Água de novo para abrir lagos.
+          O mapa começa todo em mar. Escolha o pincel de Terra para desenhar continentes e ilhas, depois Montanhas, Florestas, Neve, Vulcões… e Rio para abrir água rasa até o mar.
         </Empty>
       ) : (
-        <Editor key={current.id} map={current as WorldMap & { draw: MapDraw }} places={places.map((p) => ({ id: p.id, name: p.name }))} toast={toast} onDelete={async () => { await repos.maps.remove(current.id); setSelId(null) }} />
+        <Editor key={current.id} map={current as WorldMap & { draw: MapDraw }} places={places.map((p) => ({ id: p.id, name: p.name }))} toast={toast} onExplore={onExplore && (() => onExplore(current.id))} onDelete={async () => { await repos.maps.remove(current.id); setSelId(null) }} />
       )}
     </div>
   )
 }
 
-function Editor({ map, places, toast, onDelete }: { map: WorldMap & { draw: MapDraw }; places: { id: string; name: string }[]; toast: (s: string) => void; onDelete: () => void }) {
+function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () => void; map: WorldMap & { draw: MapDraw }; places: { id: string; name: string }[]; toast: (s: string) => void; onDelete: () => void }) {
   const stageRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const cursorRef = useRef<HTMLDivElement>(null)
@@ -82,7 +96,14 @@ function Editor({ map, places, toast, onDelete }: { map: WorldMap & { draw: MapD
   const draft = useRef<MapPath | null>(null)
   const [tool, setTool] = useState<Tool>('pincel')
   const [brush, setBrush] = useState<T>(T.TERRA)
-  const [size, setSize] = useState(34)
+  // cada pincel lembra seu tamanho: o rio começa fino
+  const [sizes, setSizes] = useState<Record<number, number>>({ [T.RIO]: 10 })
+  const size = sizes[brush] ?? 34
+  const brushRef = useRef(brush); brushRef.current = brush
+  const setSize = useCallback((v: number | ((s: number) => number)) => setSizes((m) => {
+    const b = brushRef.current, cur = m[b] ?? 34
+    return { ...m, [b]: typeof v === 'number' ? v : v(cur) }
+  }), [])
   const [symKind, setSymKind] = useState<SymbolKind>('cidade')
   const [labStyle, setLabStyle] = useState<LabelStyle>('reino')
   const [sel, setSel] = useState<string | null>(null)
@@ -335,7 +356,7 @@ function Editor({ map, places, toast, onDelete }: { map: WorldMap & { draw: MapD
     window.addEventListener('keydown', kd); window.addEventListener('keyup', ku)
     return () => { window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku) }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [removeSel])
+  }, [removeSel, setSize])
 
   /* ---------- ações ---------- */
   const regenerate = () => {
@@ -362,7 +383,6 @@ function Editor({ map, places, toast, onDelete }: { map: WorldMap & { draw: MapD
 
   const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
     { id: 'pincel', label: 'Pincel', icon: <IconBrush width={17} /> },
-    { id: 'rio', label: 'Rio', icon: <IconRiver width={17} /> },
     { id: 'estrada', label: 'Estrada', icon: <span className="mp-dots">···</span> },
     { id: 'fronteira', label: 'Fronteira', icon: <span className="mp-dash">- ·</span> },
     { id: 'texto', label: 'Nome', icon: <IconText width={17} /> },
@@ -412,7 +432,7 @@ function Editor({ map, places, toast, onDelete }: { map: WorldMap & { draw: MapD
             <p className="mp-hint">Clique no mapa onde o nome vai ficar.</p>
           </div>
         )}
-        {PATH_TOOLS[tool] && <div className="mp-group"><p className="mp-hint">Arraste no mapa para traçar {tool === 'rio' ? 'o rio, da nascente até a foz' : tool === 'estrada' ? 'a estrada' : 'a fronteira'}.</p></div>}
+        {PATH_TOOLS[tool] && <div className="mp-group"><p className="mp-hint">Arraste no mapa para traçar {tool === 'estrada' ? 'a estrada' : 'a fronteira'}.</p></div>}
         {tool === 'mao' && <div className="mp-group"><p className="mp-hint">Arraste para mover a vista. Use a roda do mouse para aproximar. Dica: segurar Espaço também navega.</p></div>}
       </aside>
 
@@ -428,6 +448,7 @@ function Editor({ map, places, toast, onDelete }: { map: WorldMap & { draw: MapD
               <Pill size="small" variant="ghost" className="icon" onClick={() => zoomBy(1.25)} title="Aproximar">+</Pill>
             </>}
             <Pill size="small" variant={show3d ? 'primary' : undefined} onClick={() => { if (cellsDirty.current) { geo.current = buildGeo(cells.current); cellsDirty.current = false } setShow3d((v) => !v) }}><IconCube width={16} /> {show3d ? 'Voltar a pintar' : 'Ver em 3D'}</Pill>
+            {onExplore && <Pill size="small" onClick={onExplore} title="Marcadores, textos, linhas e áreas que abrem fichas"><IconPin width={16} /> Explorar</Pill>}
             <Pill size="small" onClick={exportPng}><IconDownload width={16} /> PNG</Pill>
           </div>
         </div>
@@ -467,18 +488,18 @@ function Editor({ map, places, toast, onDelete }: { map: WorldMap & { draw: MapD
         ) : selPath ? (
           <div className="mp-group">
             <div className="mp-h">Traçado</div>
-            <div className="mp-chips">{(['rio', 'estrada', 'fronteira'] as PathKind[]).map((k) => <button key={k} type="button" className={`chip ${selPath.kind === k ? 'on' : ''}`} onClick={() => updPath({ kind: k })}>{k === 'rio' ? 'Rio' : k === 'estrada' ? 'Estrada' : 'Fronteira'}</button>)}</div>
+            <div className="mp-chips">{(['estrada', 'fronteira', ...(selPath.kind === 'rio' ? ['rio'] : [])] as PathKind[]).map((k) => <button key={k} type="button" className={`chip ${selPath.kind === k ? 'on' : ''}`} onClick={() => updPath({ kind: k })}>{k === 'rio' ? 'Rio' : k === 'estrada' ? 'Estrada' : 'Fronteira'}</button>)}</div>
             <Pill size="small" variant="danger" onClick={removeSel}><IconTrash width={15} /> Remover</Pill>
           </div>
         ) : (
           <div className="mp-group">
             <div className="mp-h">Como desenhar</div>
             <ol className="mp-steps">
-              <li>O mapa começa todo em <b>água</b>.</li>
+              <li>O mapa começa todo em <b>mar</b>.</li>
               <li>Pincel de <b>Terra</b>: desenhe o continente e as ilhas.</li>
-              <li><b>Montanhas</b>, <b>Florestas</b>, <b>Gelo</b>, <b>Vulcões</b>… só pintam sobre a terra.</li>
-              <li><b>Água</b> de novo abre lagos e baías.</li>
-              <li>Depois: rios, estradas, nomes e símbolos.</li>
+              <li><b>Montanhas</b>, <b>Florestas</b>, <b>Neve</b>, <b>Vulcões</b>… só pintam sobre a terra.</li>
+              <li><b>Mar</b> de novo abre baías; <b>Rio</b> escava água rasa na terra.</li>
+              <li>Depois: estradas, nomes e símbolos.</li>
             </ol>
             <p className="mp-hint">Ctrl+Z desfaz · [ e ] mudam o pincel · Espaço + arrastar move a vista</p>
           </div>

@@ -1,5 +1,5 @@
 import { BRUSHES, CELL, GH, GW, H, T, W, blur, chaikin, chaikinOpen, contours, hash, indicator, isLand, loopsPath } from './terrain'
-import { INK, PAPER, sprites, type Sprite } from './sprites'
+import { INK, PAPER, RIVER, drawSprite, sprites, type Sprite } from './sprites'
 
 /* ---------- dados do mapa ---------- */
 export type LabelStyle = 'reino' | 'regiao' | 'mar' | 'cidade'
@@ -22,7 +22,7 @@ export const LABEL_STYLES: { id: LabelStyle; label: string; size: number }[] = [
 /* ---------- geometria em cache (só refaz quando a grade muda) ---------- */
 type Stamp = { s: Sprite; x: number; y: number; k: number }
 export interface Geo {
-  land: Path2D; coast: Path2D; ripple1: Path2D; ripple2: Path2D
+  land: Path2D; coast: Path2D; shallow: Path2D | null; shore: Path2D | null; ripple1: Path2D; ripple2: Path2D
   tints: { path: Path2D; fill: string; alpha: number }[]
   stamps: Stamp[]
 }
@@ -32,6 +32,20 @@ const TINT: Partial<Record<T, [string, number]>> = {
   [T.FOGO]: ['#e0905e', 0.45], [T.VULCAO]: ['#a98a74', 0.35], [T.FLORESTA]: ['#d9d0a6', 0.35],
 }
 
+/**
+ * Como cada pincel espalha seus carimbos: um a cada dx × dy células, com chance p.
+ * `slack` = quanto o desenho pode passar da borda pintada (unidades do mapa).
+ */
+const RULES: Partial<Record<number, { set: 'montanha' | 'colina' | 'arvore' | 'vulcao' | 'pantano' | 'neve' | 'fogo'; dx: number; dy: number; p: number; slack: number }>> = {
+  [T.FLORESTA]: { set: 'arvore', dx: 2, dy: 2, p: 0.86, slack: 5 },
+  [T.MONTANHA]: { set: 'montanha', dx: 5, dy: 3, p: 0.95, slack: 8 },
+  [T.COLINAS]: { set: 'colina', dx: 6, dy: 3, p: 0.8, slack: 5 },
+  [T.GELO]: { set: 'neve', dx: 7, dy: 4, p: 0.8, slack: 2 },
+  [T.VULCAO]: { set: 'vulcao', dx: 9, dy: 6, p: 0.95, slack: 12 },
+  [T.PANTANO]: { set: 'pantano', dx: 5, dy: 3, p: 0.8, slack: 4 },
+  [T.FOGO]: { set: 'fogo', dx: 5, dy: 4, p: 0.85, slack: 6 },
+}
+
 function strokeLoops(loops: [number, number][][]): Path2D {
   return loopsPath(loops.map((l) => (l.length > 8 ? chaikin(l, 1) : l)))
 }
@@ -39,9 +53,28 @@ function strokeLoops(loops: [number, number][][]): Path2D {
 export function buildGeo(cells: Uint8Array): Geo {
   const landI = indicator(cells, isLand)
   const f = blur(landI, 1, 2)
+  // rios: canal nítido mesmo com pincel fino (o desfoque sozinho fecharia traços de 1 ou 2 células)
+  const hasRiver = cells.includes(T.RIO)
+  let shallow: Path2D | null = null, shore: Path2D | null = null
+  if (hasRiver) {
+    const riverI = indicator(cells, (t) => t === T.RIO)
+    const r = blur(riverI, 1, 1)
+    const near = blur(riverI, 2, 1)
+    const wet = new Float32Array(f.length)
+    for (let k = 0; k < f.length; k++) {
+      const v = Math.min(1, r[k] * 1.25)
+      // junto ao mar o canal não empurra a costa: só escava a terra
+      f[k] = Math.min(f[k], 1 - v)
+      // o raso passa um pouco por baixo da terra vizinha, para não sobrar fresta na margem
+      wet[k] = near[k] > 0 && landI[k] ? 1 : v
+    }
+    shallow = strokeLoops(contours(blur(wet, 1, 1), 0.5))
+    shore = strokeLoops(contours(blur(f, 1, 1), 0.2).filter((l) => l.length > 24))
+  }
   const loops = contours(f, 0.5)
   const land = strokeLoops(loops)
-  const f2 = blur(landI, 3, 3)
+  // as ondas do mar seguem a costa, sem entrar nos rios
+  const f2 = blur(hasRiver ? indicator(cells, (t) => t !== T.AGUA) : landI, 3, 3)
   const ripple1 = strokeLoops(contours(f2, 0.2))
   const ripple2 = strokeLoops(contours(f2, 0.07))
 
@@ -57,51 +90,76 @@ export function buildGeo(cells: Uint8Array): Geo {
   const sp = sprites()
   const stamps: Stamp[] = []
   const at = (i: number, j: number) => (i < 0 || j < 0 || i >= GW || j >= GH ? T.AGUA : cells[j * GW + i])
-  const inner = (i: number, j: number) => f[(j + 1) * (GW + 2) + i + 1] > 0.62
+  const inner = (i: number, j: number) => i >= 0 && j >= 0 && i < GW && j < GH && f[(j + 1) * (GW + 2) + i + 1] > 0.62
   const pick = <X,>(arr: X[], i: number, j: number, s: number) => arr[Math.floor(hash(i, j, s) * arr.length) % arr.length]
-  for (let j = 0; j < GH; j++) {
-    for (let i = 0; i < GW; i++) {
-      const t = cells[j * GW + i]
-      if (t === T.AGUA || t === T.TERRA) continue
-      if (!inner(i, j)) continue
-      const jx = (hash(i, j, 1) - 0.5) * CELL * 0.9, jy = (hash(i, j, 2) - 0.5) * CELL * 0.9
-      const x = (i + 0.5) * CELL + jx, y = (j + 0.5) * CELL + jy
-      switch (t) {
-        case T.FLORESTA:
-          if (hash(i, j, 3) < 0.82) stamps.push({ s: pick(sp.tree, i, j, 4), x, y, k: 0.85 + hash(i, j, 5) * 0.3 })
-          break
-        case T.MONTANHA: {
-          if (i % 3 !== 0 || j % 3 !== 0) break
-          const deep = at(i - 3, j) === T.MONTANHA && at(i + 3, j) === T.MONTANHA && at(i, j - 3) === T.MONTANHA && at(i, j + 3) === T.MONTANHA
-          const arr = deep && hash(i, j, 6) < 0.5 ? sp.bigMountain : sp.mountain
-          stamps.push({ s: pick(arr, i, j, 7), x: x + (hash(i, j, 8) - 0.5) * CELL * 1.5, y, k: 0.9 + hash(i, j, 9) * 0.25 })
-          break
-        }
-        case T.COLINAS:
-          if ((i + (j % 2) * 2) % 4 === 0 && j % 2 === 0) stamps.push({ s: pick(sp.hill, i, j, 10), x, y, k: 0.85 + hash(i, j, 11) * 0.35 })
-          break
-        case T.VULCAO:
-          if (i % 5 === 0 && j % 5 === 0) stamps.push({ s: pick(sp.volcano, i, j, 12), x, y, k: 0.9 + hash(i, j, 13) * 0.3 })
-          else if (hash(i, j, 14) < 0.06) stamps.push({ s: pick(sp.flame, i, j, 15), x, y, k: 0.55 })
-          break
-        case T.GELO:
-          if (i % 3 === 0 && j % 2 === 0 && hash(i, j, 16) < 0.7) stamps.push({ s: pick(sp.ice, i, j, 17), x, y, k: 1 })
-          break
-        case T.DESERTO:
-          if (i % 4 === 0 && j % 3 === 0) stamps.push({ s: pick(sp.dune, i, j, 18), x, y, k: 1 + hash(i, j, 19) * 0.4 })
-          else if (hash(i, j, 20) < 0.35) stamps.push({ s: pick(sp.dots, i, j, 21), x, y, k: 1 })
-          break
-        case T.PANTANO:
-          if ((i + j) % 2 === 0 && hash(i, j, 22) < 0.55) stamps.push({ s: pick(sp.tuft, i, j, 23), x, y, k: 0.9 })
-          break
-        case T.FOGO:
-          if (i % 2 === 0 && j % 2 === 0 && hash(i, j, 24) < 0.75) stamps.push({ s: pick(sp.flame, i, j, 25), x, y, k: 0.8 + hash(i, j, 26) * 0.4 })
-          break
+  /** Folga na horizontal (em unidades do mapa) até acabar este terreno. */
+  const room = (i: number, j: number, t: number, max = 6) => {
+    let l = 0, r = 0
+    while (l < max && at(i - l - 1, j) === t) l++
+    while (r < max && at(i + r + 1, j) === t) r++
+    return (Math.min(l, r) + 0.5) * CELL
+  }
+  /** Um desenho que caiba no espaço: grandes no miolo, pequenos nas bordas. `arr` vem do mais largo ao mais estreito. */
+  const fitting = (arr: Sprite[], i: number, j: number, t: number, slack: number): Sprite => {
+    const free = room(i, j, t) + slack
+    const ok = arr.filter((s) => s.w / 2 <= free)
+    if (!ok.length) return arr[arr.length - 1]
+    // sorteia entre os maiores que cabem, com alguma chance dos pequenos
+    const h = hash(i, j, 7)
+    return ok[Math.floor(h * h * ok.length) % ok.length]
+  }
+  const stamped = new Uint8Array(GW * GH)
+  const put = (t: number, i: number, j: number) => {
+    const rule = RULES[t]!
+    stamped[j * GW + i] = 1
+    stamps.push({
+      s: fitting(sp[rule.set], i, j, t, rule.slack), k: 0.88 + hash(i, j, 5) * 0.24,
+      x: (i + 0.5 + (hash(i, j, 1) - 0.5) * 0.8) * CELL, y: (j + 0.5 + (hash(i, j, 2) - 0.5) * 0.8) * CELL,
+    })
+  }
+  for (const [key, rule] of Object.entries(RULES)) {
+    const t = Number(key)
+    if (!rule || !cells.includes(t)) continue
+    // malha com sorteio dentro de cada quadro: fica natural e não muda quando se pinta em outro canto
+    for (let bj = 0, row = 0; bj < GH; bj += rule.dy, row++) {
+      for (let bi = row % 2 ? -Math.floor(rule.dx / 2) : 0; bi < GW; bi += rule.dx) {
+        if (hash(bi, bj, 3 + t) > rule.p) continue
+        const i = bi + Math.floor(hash(bi, bj, 40 + t) * rule.dx * 0.7), j = Math.min(GH - 1, bj + Math.floor(hash(bi, bj, 60 + t) * rule.dy * 0.7))
+        if (at(i, j) === t && inner(i, j)) put(t, i, j)
       }
     }
   }
+  // um toque pequeno do pincel sempre deixa pelo menos um desenho
+  const seen = new Uint8Array(GW * GH)
+  for (let k = 0; k < cells.length; k++) {
+    const t = cells[k]
+    if (seen[k] || !RULES[t]) continue
+    const comp = [k]; seen[k] = 1
+    let has = false, si = 0, sj = 0
+    for (let q = 0; q < comp.length; q++) {
+      const c = comp[q], i = c % GW, j = (c - i) / GW
+      if (stamped[c]) has = true
+      si += i; sj += j
+      if (i > 0 && !seen[c - 1] && cells[c - 1] === t) { seen[c - 1] = 1; comp.push(c - 1) }
+      if (i < GW - 1 && !seen[c + 1] && cells[c + 1] === t) { seen[c + 1] = 1; comp.push(c + 1) }
+      if (j > 0 && !seen[c - GW] && cells[c - GW] === t) { seen[c - GW] = 1; comp.push(c - GW) }
+      if (j < GH - 1 && !seen[c + GW] && cells[c + GW] === t) { seen[c + GW] = 1; comp.push(c + GW) }
+    }
+    if (has || comp.length < 3) continue
+    const i = Math.round(si / comp.length), j = Math.round(sj / comp.length)
+    if (at(i, j) === t) put(t, i, j)
+  }
+  // deserto: dunas e areia pontilhada
+  if (cells.includes(T.DESERTO)) {
+    for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) {
+      if (cells[j * GW + i] !== T.DESERTO || !inner(i, j)) continue
+      const x = (i + hash(i, j, 1)) * CELL, y = (j + hash(i, j, 2)) * CELL
+      if (i % 4 === 0 && j % 3 === 0) stamps.push({ s: pick(sp.dune, i, j, 18), x, y, k: 1 + hash(i, j, 19) * 0.4 })
+      else if (hash(i, j, 20) < 0.35) stamps.push({ s: pick(sp.dots, i, j, 21), x, y, k: 1 })
+    }
+  }
   stamps.sort((a, b) => a.y - b.y)
-  return { land, coast: land, ripple1, ripple2, tints, stamps }
+  return { land, coast: land, shallow, shore, ripple1, ripple2, tints, stamps }
 }
 
 /* ---------- papel ---------- */
@@ -343,6 +401,11 @@ export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, '
 
   // terra
   g.strokeStyle = 'rgba(246,238,218,0.45)'; g.lineWidth = 9; g.stroke(geo.coast)
+  // rios: a mesma água do mar, só que rasa (mais clara), por baixo da terra
+  if (geo.shallow) {
+    g.fillStyle = RIVER; g.fill(geo.shallow, 'evenodd')
+    if (geo.shore) { g.save(); g.clip(geo.shallow, 'evenodd'); g.strokeStyle = 'rgba(60,45,30,0.32)'; g.lineWidth = 0.8; g.stroke(geo.shore); g.restore() }
+  }
   g.fillStyle = PAPER; g.fill(geo.land, 'evenodd')
   g.save(); g.clip(geo.land, 'evenodd')
   for (const t of geo.tints) { g.globalAlpha = t.alpha; g.fillStyle = t.fill; g.fill(t.path, 'evenodd') }
@@ -360,11 +423,10 @@ export function render(g: CanvasRenderingContext2D, geo: Geo, d: Omit<MapDraw, '
   for (const p of d.paths) if (p.kind === 'rio') drawPath(g, p, o.selected === p.id)
 
   // carimbos (só os visíveis)
-  const vx0 = view.ox - 40, vy0 = view.oy - 40, vx1 = view.ox + cw / view.scale + 40, vy1 = view.oy + ch / view.scale + 40
+  const vx0 = view.ox - 40, vy0 = view.oy - 10, vx1 = view.ox + cw / view.scale + 40, vy1 = view.oy + ch / view.scale + 60
   for (const s of geo.stamps) {
     if (s.x < vx0 || s.x > vx1 || s.y < vy0 || s.y > vy1) continue
-    const sp = s.s
-    g.drawImage(sp.c, s.x - sp.ax * s.k, s.y - sp.ay * s.k, sp.w * s.k, sp.h * s.k)
+    drawSprite(g, s.s, s.x, s.y, s.k, view.scale)
   }
 
   for (const p of d.paths) if (p.kind !== 'rio') drawPath(g, p, o.selected === p.id)
@@ -393,7 +455,7 @@ export const brushLabel = (t: number) => BRUSHES.find((b) => b.id === t)?.label 
 
 /** Altura do terreno por célula (para a visão 3D). */
 export function heights(cells: Uint8Array): Float32Array {
-  const base: Record<number, number> = { 0: -0.5, 1: 0.12, 2: 0.2, 3: 1.25, 4: 0.45, 5: 0.3, 6: 1.5, 7: 0.14, 8: 0.06, 9: 0.18 }
+  const base: Record<number, number> = { 0: -0.5, 1: 0.12, 2: 0.2, 3: 1.25, 4: 0.45, 5: 0.3, 6: 1.5, 7: 0.14, 8: 0.06, 9: 0.18, 10: -0.14 }
   const fw = GW + 2
   const f = new Float32Array(fw * (GH + 2))
   for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) f[(j + 1) * fw + i + 1] = base[cells[j * GW + i]] ?? 0
