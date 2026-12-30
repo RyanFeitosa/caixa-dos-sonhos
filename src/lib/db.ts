@@ -186,6 +186,18 @@ export interface Place extends Base {
   kind?: string
   description?: string
   image?: string | null
+  /** Outros nomes do lugar (o Manuscrito reconhece todos no texto). */
+  aliases?: string[]
+}
+
+/** Ficha do mundo que não é personagem nem local: objeto, criatura, povo, divindade, linhagem… */
+export interface Entry extends Base {
+  bookId: string
+  name: string
+  kind: string
+  description?: string
+  image?: string | null
+  aliases?: string[]
 }
 
 export interface TimelineEvent extends Base {
@@ -323,6 +335,7 @@ class CaixaDB extends Dexie {
   boards!: Table<Board, string>
   languages!: Table<Language, string>
   covers!: Table<Cover, string>
+  entries!: Table<Entry, string>
 
   constructor() {
     super('caixa-dos-sonhos')
@@ -346,6 +359,7 @@ class CaixaDB extends Dexie {
     })
     this.version(2).stores({ boards: 'id, bookId, ownerId', languages: 'id, bookId, ownerId' })
     this.version(3).stores({ covers: 'id, bookId, ownerId' })
+    this.version(6).stores({ entries: 'id, bookId, ownerId' })
   }
 }
 
@@ -353,7 +367,7 @@ export const db = new CaixaDB()
 
 export type SyncedTable =
   | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
-  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers' | 'entries'
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

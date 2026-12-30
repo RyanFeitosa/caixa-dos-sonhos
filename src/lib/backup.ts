@@ -4,7 +4,7 @@ import { db, type SyncedTable } from './db'
  * Backup completo do perfil em um único arquivo .json (livros, capítulos, fichas, mapas, músicas…).
  * A chave da IA nunca entra no backup. Áudios vão embutidos (base64) para o arquivo ser autossuficiente.
  */
-const TABLES: SyncedTable[] = ['books', 'chapters', 'characters', 'relations', 'places', 'timeline', 'maps', 'rules', 'scenes', 'arcs', 'tracks', 'boards', 'languages', 'covers']
+const TABLES: SyncedTable[] = ['books', 'chapters', 'characters', 'relations', 'places', 'timeline', 'maps', 'rules', 'scenes', 'arcs', 'tracks', 'boards', 'languages', 'covers', 'entries']
 
 interface BackupFile {
   app: 'caixa-dos-sonhos'
