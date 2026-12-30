@@ -29,7 +29,8 @@ export default function App() {
 
   return (
     <>
-      <Sky dim={inWorkspace} scrollParallax={!inWorkspace} theme={theme} />
+      {/* A tela inicial cobre a pintura inteira, então ela fica parada até a Caixa abrir. */}
+      <Sky dim={inWorkspace} theme={theme} />
       <AnimatePresence mode="wait">
         {inWorkspace ? (
           <motion.div key="ws" initial={{ opacity: 0, scale: 1.02 }} animate={{ opacity: 1, scale: 1, transitionEnd: { transform: 'none' } }} exit={{ opacity: 0 }} transition={{ duration: 0.7 }}>

@@ -17,7 +17,7 @@ export function Sky({ dim = false, scrollParallax = false }: { dim?: boolean; sc
   const { scrollY } = useScroll()
   const py = useTransform([pyPointer, scrollY] as MotionValue<number>[], ([a, s]: number[]) => a + (scrollParallax ? -s * 0.06 : 0))
   const { prefs, customBg } = usePrefs()
-  const still = dim || lowPower()
+  const still = dim || !scrollParallax || lowPower()
   const fundo = prefs.fundo === 'minha' && !customBg ? 'paisagem' : prefs.fundo
 
   useEffect(() => {

@@ -7,11 +7,10 @@ import { Logo } from '../components/Logo'
 import { TEM_EXEMPLO } from '../lib/exemplo'
 import { usePrefs, type Accent } from '../lib/prefs'
 import { useSession, type Theme } from './session'
+import { Abertura } from './landing/Abertura'
 import { Night, useReveal } from './landing/Night'
 import { CoverDemo, FocusDemo, GuardianDemo, MapDemo, PlotDemo, ShelfDemo, UniverseDemo } from './landing/demos'
 import '../styles/landing.css'
-
-const GENRES = ['fantasia', 'romance', 'epopeias', 'contos de fadas', 'mistério', 'poesia', 'ficção científica']
 
 const SPINES: { id: Accent; label: string; a: string; b: string }[] = [
   { id: 'ouro', label: 'Ouro', a: '#f3d488', b: '#b8862c' },
@@ -67,11 +66,11 @@ function Reveal({ text, className = '' }: { text: string; className?: string }) 
   let i = 0
   return (
     <p className={`lp-words ${className}`} data-rv>
-      {text.split(/(\*[^*]+\*)/).filter(Boolean).flatMap((chunk, ci) => {
-        const gold = chunk.startsWith('*')
-        return chunk.replace(/\*/g, '').split(/(\s+)/).map((w, wi) =>
-          /^\s+$/.test(w) ? w : <span key={`${ci}-${wi}`} className={gold ? 'g' : ''} style={{ transitionDelay: `${(i++) * 45}ms` }}>{w}</span>,
-        )
+      {text.split(/(\s+)/).map((w, wi) => {
+        if (/^\s+$/.test(w)) return w
+        // A pontuação fica na mesma peça da palavra dourada, senão cai sozinha na linha de baixo.
+        const [, gold, resto] = w.match(/^\*([^*]+)\*(.*)$/) ?? [null, '', w]
+        return <span key={wi} style={{ transitionDelay: `${(i++) * 45}ms` }}>{gold && <b className="g">{gold}</b>}{resto}</span>
       })}
     </p>
   )
@@ -102,23 +101,22 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
   }
   const { prefs, set } = usePrefs()
   const rootRef = useRef<HTMLDivElement>(null)
-  const [genre, setGenre] = useState(0)
   const [solid, setSolid] = useState(false)
+  const [rolou, setRolou] = useState(false)
   useReveal(rootRef)
 
   useEffect(() => {
-    const t = window.setInterval(() => setGenre((g) => (g + 1) % GENRES.length), 2400)
-    const onScroll = () => setSolid(window.scrollY > 40)
+    const onScroll = () => { setRolou(window.scrollY > 30); setSolid(window.scrollY > window.innerHeight * 0.9) }
     onScroll()
     window.addEventListener('scroll', onScroll, { passive: true })
-    return () => { window.clearInterval(t); window.removeEventListener('scroll', onScroll) }
+    return () => window.removeEventListener('scroll', onScroll)
   }, [])
 
   const spine = SPINES.find((s) => s.id === prefs.accent) ?? SPINES[0]
   const themeLabel = THEME_OPTS.find((t) => t.id === theme)?.label ?? 'Noite'
 
   return (
-    <div className="landing lp" ref={rootRef}>
+    <div className={`landing lp ${solid ? '' : 'na-abertura'} ${rolou ? 'rolou' : ''}`} ref={rootRef}>
       <Night />
 
       <header className={`lp-top ${solid ? 'solid' : ''}`}>
@@ -132,26 +130,12 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
       </header>
 
       {/* ---------- Abertura ---------- */}
-      <section className="lp-hero" id="lp-topo">
-        <div className="lp-emblem"><Logo size={128} /></div>
-        <p className="lp-kicker">Ateliê de escrita e criação de mundos</p>
-        <p className="lp-kicker small">No computador e no celular · funciona sem internet</p>
-        <h1 className="lp-word" aria-label="Caixa dos Sonhos">
-          <span className="sm">Caixa dos</span>
-          <span className="lg">Sonhos</span>
-        </h1>
-        <p className="lp-genres">
-          <span>Um lugar para escrever</span>
-          <b key={genre} className="lp-genre">{GENRES[genre]}</b>
-        </p>
-        <div className="lp-cta">
-          {TEM_EXEMPLO && <button type="button" className="lp-btn solid big" onClick={verExemplo} disabled={abrindo}>{abrindo ? 'Abrindo o livro…' : 'Abrir o livro de exemplo'}</button>}
-          <button type="button" className={`lp-btn big ${TEM_EXEMPLO ? '' : 'solid'}`} onClick={onEnter}>Abrir minha Caixa</button>
-          {!TEM_EXEMPLO && <button type="button" className="lp-btn big" onClick={() => go('ferramentas')}>Ver por dentro</button>}
-        </div>
-        {erro && <p role="alert">{erro}</p>}
-        <div className="lp-scroll"><i /></div>
-      </section>
+      <Abertura>
+        {TEM_EXEMPLO && <button type="button" className="lp-btn solid big" onClick={verExemplo} disabled={abrindo}>{abrindo ? 'Abrindo o livro…' : 'Abrir o livro de exemplo'}</button>}
+        <button type="button" className={`lp-btn big ${TEM_EXEMPLO ? '' : 'solid'}`} onClick={onEnter}>Abrir minha Caixa</button>
+        {!TEM_EXEMPLO && <button type="button" className="lp-btn big" onClick={() => go('ferramentas')}>Ver por dentro</button>}
+        {erro && <p role="alert" className="ab-erro">{erro}</p>}
+      </Abertura>
 
       {/* ---------- Cores ---------- */}
       <section className="lp-sec center" id="lp-cores">
@@ -215,7 +199,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
 
       <Feature id="biblioteca" kicker="Biblioteca" title="A estante de *tudo o que você escreveu*." demo={<ShelfDemo />}>
         <p>A Caixa não abre numa página em branco. Abre na sua obra: o livro em destaque, o progresso, a meta do dia, uma faísca de inspiração e a estante que você monta do seu jeito.</p>
-        <p>Passe o mouse e o livro sai da prateleira mostrando a capa.</p>
+        <p>Passe o mouse ou toque, e o livro sai da prateleira mostrando a capa.</p>
       </Feature>
 
       <Feature id="universo" flip kicker="Universo" title="A enciclopédia *do seu mundo*." demo={<UniverseDemo />}>
