@@ -1,7 +1,7 @@
 import type { Table } from 'dexie'
 import { db, uid, today, type Base, type SyncedTable, type Change, type Activity } from './db'
 import type {
-  Book, Chapter, Character, Relation, Place, TimelineEvent, WorldMap, WorldRule, Scene, Arc, Track, Board, Language, Cover,
+  Book, Chapter, Character, Relation, Place, TimelineEvent, WorldMap, WorldRule, Scene, Arc, Track, Board, Language, Cover, ContentTree,
 } from './db'
 
 /**
@@ -14,7 +14,7 @@ type NewOf<T> = Omit<T, keyof Base>
 const TABLE_LABEL: Record<SyncedTable, string> = {
   books: 'Livro', chapters: 'Capítulo', characters: 'Personagem', relations: 'Relação',
   places: 'Local', timeline: 'Linha do tempo', maps: 'Mapa', rules: 'Regra do mundo',
-  scenes: 'Cena do roteiro', arcs: 'Arco narrativo', tracks: 'Faixa', boards: 'Quadro de relações', languages: 'Língua', covers: 'Capa',
+  scenes: 'Cena do roteiro', arcs: 'Arco narrativo', tracks: 'Faixa', boards: 'Quadro de relações', languages: 'Língua', covers: 'Capa', trees: 'Árvore',
 }
 
 function labelOf(rec: Record<string, unknown>): string {
@@ -95,6 +95,7 @@ export const repos = {
   boards: createRepo<Board>('boards'),
   languages: createRepo<Language>('languages'),
   covers: createRepo<Cover>('covers'),
+  trees: createRepo<ContentTree>('trees'),
 }
 
 /** Soma palavras escritas hoje (delta positivo ou negativo) para o painel de metas. */
