@@ -54,7 +54,10 @@ export interface Book extends Base {
   title: string
   subtitle?: string
   author: string
+  /** Gênero em texto (derivado de `themes` quando houver). */
   genre?: string
+  /** Temas escolhidos, em ordem: o primeiro é o principal. Ver modules/novolivro/temas.tsx. */
+  themes?: string[]
   synopsis?: string
   coverColor: string
   accentColor: string
