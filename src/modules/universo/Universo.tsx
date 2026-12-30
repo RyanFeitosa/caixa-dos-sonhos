@@ -11,9 +11,10 @@ import { Ficha } from './Ficha'
 import { Enciclopedia, Glance, NO_GROUP, UNCITED } from './Enciclopedia'
 import { chapterTexts, citations } from './citations'
 const Cartografia = lazy(() => import('../mapas/Mapas'))
+const QuadroBranco = lazy(() => import('./branco/QuadroBranco'))
 const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
 
-type Tab = 'personagens' | 'grupos' | 'locais' | 'linguas' | 'relacoes' | 'tempo' | 'mapas' | 'regras'
+type Tab = 'personagens' | 'grupos' | 'locais' | 'linguas' | 'relacoes' | 'ideias' | 'tempo' | 'mapas' | 'regras'
 const TAB_KEY = 'cds:uni-aba'
 
 export default function Universo() {
@@ -30,6 +31,7 @@ export default function Universo() {
   const nLangs = useLiveQuery(() => repos.languages.listByBook(bookId).then((x) => x.length), [bookId])
   const rels = useLiveQuery(() => repos.relations.listByBook(bookId), [bookId])
   const nEvents = useLiveQuery(() => repos.timeline.listByBook(bookId).then((x) => x.length), [bookId])
+  const nWb = useLiveQuery(() => repos.whiteboards.listByBook(bookId).then((x) => x.length), [bookId])
   const nMaps = useLiveQuery(() => repos.maps.listByBook(bookId).then((x) => x.length), [bookId])
   const nRules = useLiveQuery(() => repos.rules.listByBook(bookId).then((x) => x.length), [bookId])
 
@@ -63,6 +65,7 @@ export default function Universo() {
     { id: 'locais', label: 'Locais', n: nPlaces },
     { id: 'linguas', label: 'Línguas', n: nLangs },
     { id: 'relacoes', label: 'Relações', n: rels.length, sec: 'Mundo' },
+    { id: 'ideias', label: 'Quadro branco', n: nWb },
     { id: 'tempo', label: 'Linha do tempo', n: nEvents },
     { id: 'mapas', label: 'Mapas', n: nMaps },
     { id: 'regras', label: 'Época e regras', n: nRules },
@@ -73,7 +76,7 @@ export default function Universo() {
   return (
     <>
       <ModuleHead title="Universo" sub="A base viva da sua história: quem vive nela, onde e sob quais leis." />
-      <div className={`uni ${tab === 'personagens' && !cur ? 'with-glance' : ''} ${tab === 'relacoes' || tab === 'mapas' ? 'wide' : ''}`}>
+      <div className={`uni ${tab === 'personagens' && !cur ? 'with-glance' : ''} ${tab === 'relacoes' || tab === 'ideias' || tab === 'mapas' ? 'wide' : ''}`}>
         <nav className="uni-nav" aria-label="Seções do Universo">
           {NAV.map((n) => (
             <div key={n.id} className="uni-nav-item">
@@ -99,6 +102,14 @@ export default function Universo() {
             : <Enciclopedia list={chars} cites={cites} chapters={texts.length} filter={filter} setFilter={setFilter} onOpen={setFicha} onAdd={() => add()} />)}
           {tab === 'grupos' && <Groups chars={chars} groups={groups} onPick={(g) => { setTab('personagens'); setFilter(g) }} onAdd={(g) => add(g)} />}
           {tab === 'relacoes' && <Quadro bookId={bookId} ownerId={ownerId} bookTitle={book.title} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} />}
+          {tab === 'ideias' && (
+            <Suspense fallback={<p className="muted">Abrindo o quadro branco…</p>}>
+              <QuadroBranco bookId={bookId} ownerId={ownerId} onOpenRef={(r) => {
+                if (r.table === 'characters') { setTabRaw('personagens'); setFicha(r.id) }
+                else setTab(({ places: 'locais', timeline: 'tempo', rules: 'regras', maps: 'mapas', languages: 'linguas' } as const)[r.table])
+              }} />
+            </Suspense>
+          )}
           {tab === 'locais' && <Places bookId={bookId} ownerId={ownerId} />}
           {tab === 'linguas' && <Suspense fallback={<p className="muted">Abrindo as Línguas…</p>}><Linguas bookId={bookId} ownerId={ownerId} /></Suspense>}
           {tab === 'tempo' && <Timeline bookId={bookId} ownerId={ownerId} />}

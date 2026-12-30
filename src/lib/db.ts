@@ -131,6 +131,40 @@ export interface Board extends Base {
   legend: LegendKind[]
 }
 
+/** Quadro branco de ideias (Universo › Quadro branco): notas adesivas, texto, formas, fichas, imagens, traços e linhas. */
+export type WbRefTable = 'characters' | 'places' | 'timeline' | 'rules' | 'maps' | 'languages'
+export type WbShape = 'retangulo' | 'arredondado' | 'elipse' | 'triangulo' | 'losango'
+/** Ponta de linha: presa a um item (id) ou solta no quadro (x, y). */
+export interface WbEnd { id?: string; x: number; y: number }
+export interface WbItem {
+  id: string
+  type: 'nota' | 'texto' | 'forma' | 'ficha' | 'imagem' | 'traco' | 'linha'
+  x: number
+  y: number
+  w: number
+  h: number
+  text?: string
+  /** Cor do papel (nota) ou da tinta; 'tinta' acompanha o tema. */
+  color?: string
+  filled?: boolean
+  size?: number
+  shape?: WbShape
+  ref?: { table: WbRefTable; id: string }
+  image?: string
+  /** Traço à mão livre: pontos 0..1 dentro da caixa do item. */
+  pts?: [number, number][]
+  a?: WbEnd
+  b?: WbEnd
+  arrow?: 'fim' | 'ambos' | 'nenhuma'
+  dashed?: boolean
+  curved?: boolean
+}
+export interface Whiteboard extends Base {
+  bookId: string
+  name: string
+  items: WbItem[]
+}
+
 /** Capa aberta do livro (Diagramação › Capa). */
 export type CoverSlot = 'inteira' | 'orelhaEsq' | 'contracapa' | 'lombada' | 'capa' | 'orelhaDir'
 export interface CoverImage { src: string; w: number; h: number; zoom: number; x: number; y: number }
@@ -298,6 +332,7 @@ class CaixaDB extends Dexie {
   boards!: Table<Board, string>
   languages!: Table<Language, string>
   covers!: Table<Cover, string>
+  whiteboards!: Table<Whiteboard, string>
 
   constructor() {
     super('caixa-dos-sonhos')
@@ -321,6 +356,7 @@ class CaixaDB extends Dexie {
     })
     this.version(2).stores({ boards: 'id, bookId, ownerId', languages: 'id, bookId, ownerId' })
     this.version(3).stores({ covers: 'id, bookId, ownerId' })
+    this.version(9).stores({ whiteboards: 'id, bookId, ownerId' })
   }
 }
 
@@ -328,7 +364,7 @@ export const db = new CaixaDB()
 
 export type SyncedTable =
   | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
-  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers' | 'whiteboards'
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
