@@ -4,6 +4,8 @@ PWA de escrita literária imersiva e criação de mundos. Offline-first (Indexed
 
 ## Rodar
 
+Passo a passo para quem não programa: [COMO-RODAR.md](COMO-RODAR.md) (scripts de um clique para Windows e Mac/Linux).
+
 ```bash
 npm install
 npm run dev       # desenvolvimento em http://localhost:5173

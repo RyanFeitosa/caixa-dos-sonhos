@@ -27,9 +27,9 @@ export const MODULES: ModuleDef[] = [
   { id: 'manuscrito', n: 5, label: 'Manuscrito', title: 'Manuscrito', sub: 'Só você e a página.', Icon: IconQuill, component: lazy(() => import('../modules/manuscrito/Manuscrito')) },
   { id: 'roteiro', n: 6, label: 'Roteiro', title: 'Roteiro', sub: 'Cenas e capítulos no quadro de cortiça.', Icon: IconBoard, component: lazy(() => import('../modules/roteiro/Roteiro')) },
   { id: 'musica', n: 7, label: 'Música', title: 'Atmosfera', sub: 'A trilha sonora de cada cena.', Icon: IconMusic, component: lazy(() => import('../modules/musica/Musica')) },
-  { id: 'reservado-8', n: 8, label: 'Em breve', title: 'Torre das Línguas', sub: 'Espaço reservado para um novo módulo.', Icon: IconTower, reserved: true },
-  { id: 'reservado-9', n: 9, label: 'Em breve', title: 'Biblioteca dos Sábios', sub: 'Espaço reservado para um novo módulo.', Icon: IconScroll, reserved: true },
-  { id: 'reservado-10', n: 10, label: 'Em breve', title: 'Cofre', sub: 'Espaço reservado para um novo módulo.', Icon: IconVault, reserved: true },
+  { id: 'reservado-8', n: 8, label: 'Línguas', title: 'Torre das Línguas', sub: 'Espaço reservado para um novo módulo.', Icon: IconTower, reserved: true },
+  { id: 'reservado-9', n: 9, label: 'Sábios', title: 'Biblioteca dos Sábios', sub: 'Espaço reservado para um novo módulo.', Icon: IconScroll, reserved: true },
+  { id: 'reservado-10', n: 10, label: 'Cofre', title: 'Cofre', sub: 'Espaço reservado para um novo módulo.', Icon: IconVault, reserved: true },
 ]
 
 export const DEFAULT_MODULE = 'manuscrito'

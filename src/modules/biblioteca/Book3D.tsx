@@ -1,4 +1,4 @@
-import { Canvas, useFrame } from '@react-three/fiber'
+import { Canvas } from '@react-three/fiber'
 import { ContactShadows, OrbitControls } from '@react-three/drei'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -120,7 +120,6 @@ function useBookTextures(book: Book, depth: number, ready: boolean) {
 function BookMesh({ book, depth, ready }: { book: Book; depth: number; ready: boolean }) {
   const tex = useBookTextures(book, depth, ready)
   const group = useRef<THREE.Group>(null)
-  useFrame(() => { if (group.current) group.current.position.y = Math.sin(performance.now() / 1400) * 0.04 })
   const mats = useMemo(() => [
     new THREE.MeshStandardMaterial({ map: tex.pages, roughness: 0.9 }), // +x: corte das páginas
     new THREE.MeshStandardMaterial({ map: tex.spine, roughness: 0.55, metalness: 0.05 }), // -x: lombada
@@ -132,7 +131,7 @@ function BookMesh({ book, depth, ready }: { book: Book; depth: number; ready: bo
   useEffect(() => () => mats.forEach((m) => { m.map?.dispose(); m.dispose() }), [mats])
   return (
     <group ref={group}>
-      <mesh material={mats} castShadow>
+      <mesh material={mats}>
         <boxGeometry args={[W, H, depth]} />
       </mesh>
     </group>
@@ -143,6 +142,9 @@ function BookMesh({ book, depth, ready }: { book: Book; depth: number; ready: bo
 export default function Book3D({ book, pages }: { book: Book; pages: number }) {
   const depth = Math.min(0.7, Math.max(0.16, pages * 0.0016))
   const [ready, setReady] = useState(false)
+  // Gira sozinho por alguns segundos e depois só renderiza quando a autora mexe (economiza GPU/bateria).
+  const [spinning, setSpinning] = useState(true)
+  useEffect(() => { const t = setTimeout(() => setSpinning(false), 9000); return () => clearTimeout(t) }, [book.id])
   useEffect(() => {
     // espera as fontes para desenhar o título com Cinzel
     Promise.all([
@@ -150,14 +152,14 @@ export default function Book3D({ book, pages }: { book: Book; pages: number }) {
     ]).finally(() => setReady(true))
   }, [])
   return (
-    <Canvas camera={{ position: [1.6, 0.6, 3.6], fov: 38 }} dpr={[1, 2]} shadows gl={{ antialias: true, alpha: true, preserveDrawingBuffer: true }}>
+    <Canvas frameloop={spinning ? 'always' : 'demand'} onPointerDown={() => setSpinning(false)} camera={{ position: [1.6, 0.6, 3.6], fov: 38 }} dpr={[1, 1.5]} gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}>
       <ambientLight intensity={0.55} />
-      <directionalLight position={[3, 4, 5]} intensity={1.6} color="#ffe2b0" castShadow />
+      <directionalLight position={[3, 4, 5]} intensity={1.6} color="#ffe2b0" />
       <directionalLight position={[-4, 2, -3]} intensity={0.6} color="#9fb6ff" />
       <pointLight position={[0, -2, 3]} intensity={0.4} color="#ff9a6a" />
       <BookMesh book={book} depth={depth} ready={ready} />
-      <ContactShadows position={[0, -1.25, 0]} opacity={0.45} scale={6} blur={2.6} far={2} />
-      <OrbitControls enablePan={false} minDistance={2.4} maxDistance={6} autoRotate autoRotateSpeed={0.8} />
+      <ContactShadows position={[0, -1.25, 0]} opacity={0.45} scale={6} blur={2.6} far={2} frames={1} resolution={256} />
+      <OrbitControls enablePan={false} minDistance={2.4} maxDistance={6} autoRotate={spinning} autoRotateSpeed={1.2} enableDamping={false} />
     </Canvas>
   )
 }

@@ -10,9 +10,10 @@
 code { font-size: 0.9em; padding: 1px 6px; border-radius: 6px; background: var(--gold-soft); }
 
 /* ---------- Manuscrito ---------- */
-body.foco .ws-top, body.foco .dock-wrap, body.foco .mini-player-wrap { opacity: 0; pointer-events: none; transition: opacity 0.6s; }
+body.foco .ws-top, body.foco .sidenav, body.foco .mini-player-wrap { opacity: 0; pointer-events: none; transition: opacity 0.6s; }
 body.foco .ws-top:hover { opacity: 1; pointer-events: auto; }
-.ws-top, .dock-wrap, .mini-player-wrap { transition: opacity 0.6s; }
+.ws-top, .sidenav, .mini-player-wrap { transition: opacity 0.6s, width 0.3s; }
+body.foco .ws { padding-left: 0; }
 
 .ms { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 22px; align-items: start; }
 .ms.is-focus { grid-template-columns: minmax(0, 1fr); }
@@ -53,7 +54,7 @@ body.foco .ws-top:hover { opacity: 1; pointer-events: auto; }
 .manuscript p.fala { text-indent: 2em; }
 .manuscript:empty::before { content: attr(data-placeholder); color: var(--ink-faint); font-style: italic; }
 .ms-status { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; font-size: 13px; }
-.sel-pill { position: fixed; left: 50%; bottom: 110px; transform: translateX(-50%); z-index: 46; display: flex; gap: 2px; padding: 4px; border-radius: 999px; }
+.sel-pill { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 46; display: flex; gap: 2px; padding: 4px; border-radius: 999px; }
 .sel-pill button { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 14px; border-radius: 999px; border: 0; background: transparent; cursor: pointer; color: var(--ink); }
 .sel-pill button:hover { background: var(--gold-soft); }
 
