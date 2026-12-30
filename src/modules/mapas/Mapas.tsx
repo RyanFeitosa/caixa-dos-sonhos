@@ -115,7 +115,7 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
   const saveT = useRef(0)
   const space = useRef(false)
 
-  const previews = useMemo(() => Object.fromEntries(BRUSHES.map((b) => [b.id, brushPreview(b.id)])), [])
+  const previews = useMemo(() => Object.fromEntries(BRUSHES.map((b) => [b.id, brushPreview(b.id, over.opts.cor)])), [over.opts.cor])
 
   /* ---------- desenho ---------- */
   const draw = useCallback(() => {
@@ -505,8 +505,8 @@ function Editor({ map, places, toast, onDelete, onExplore }: { onExplore?: () =>
           </div>
         )}
         <div className="mp-group">
-          <div className="mp-h">Ornamentos</div>
-          {([['moldura', 'Moldura'], ['titulo', 'Título'], ['rosa', 'Rosa dos ventos'], ['escala', 'Escala']] as const).map(([k, l]) => (
+          <div className="mp-h">Aparência</div>
+          {([['cor', 'Colorido'], ['moldura', 'Moldura'], ['titulo', 'Título'], ['rosa', 'Rosa dos ventos'], ['escala', 'Escala']] as const).map(([k, l]) => (
             <label key={k} className="mp-check"><input type="checkbox" checked={over.opts[k]} onChange={(e) => setOverAndSave((o) => ({ ...o, opts: { ...o.opts, [k]: e.target.checked } }))} /> {l}</label>
           ))}
         </div>
