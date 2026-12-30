@@ -62,9 +62,9 @@ export function LivroAberto({ folhas, book, s, at, onAt, pw, ph, k, uma }: Props
 
   const acaba = useCallback((foi: boolean) => {
     if (!vira) return
-    if (foi) { setPos(vira.para); if (vira.para !== at) onAt(vira.para) }
+    if (foi) { setPos(vira.para); if (!vira.solta) onAt(vira.para) } // só o arrasto avisa; quem pediu de fora já sabe
     setVira(null)
-  }, [vira, at, onAt])
+  }, [vira, onAt])
   const anima = useCallback((fim: 0 | 1) => {
     cancelAnimationFrame(raf.current)
     const ini = t.current, t0 = performance.now()
