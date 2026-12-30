@@ -172,6 +172,39 @@ export interface Language extends Base {
   lexicon?: Record<string, string>
 }
 
+/** Árvores de conteúdo (Universo › Árvores): tecnológicas, mágicas, genealógicas ou livres. */
+export type TreeKind = 'tecnologica' | 'magica' | 'genealogica' | 'livre'
+export interface TreeRef { type: 'char' | 'place' | 'rule'; id: string }
+export interface TreeNode {
+  id: string
+  /** Item de cima. Nulo = raiz. */
+  parentId: string | null
+  title: string
+  text?: string
+  /** Época, custo, nascimento e morte… conforme o tipo da árvore. */
+  tag?: string
+  image?: string | null
+  color?: string
+  /** Ficha ligada: nome, imagem e descrição passam a vir dela. */
+  ref?: TreeRef | null
+  collapsed?: boolean
+  /** Genealógica: este item é o par (cônjuge) de outro. */
+  mateOf?: string | null
+  /** Genealógica: com qual par do item de cima esta filha ou filho nasceu. */
+  coParent?: string | null
+  /** Pré-requisitos extras, além do item de cima (linhas tracejadas). */
+  also?: string[]
+}
+export interface ContentTree extends Base {
+  bookId: string
+  name: string
+  kind: TreeKind
+  dir: 'v' | 'h'
+  view: 'cartoes' | 'blocos' | 'lista'
+  /** A ordem do array é a ordem entre irmãos. */
+  nodes: TreeNode[]
+}
+
 export interface Relation extends Base {
   bookId: string
   fromId: string
@@ -369,6 +402,7 @@ class CaixaDB extends Dexie {
   covers!: Table<Cover, string>
   entries!: Table<Entry, string>
   timelines!: Table<TimelineLine, string>
+  trees!: Table<ContentTree, string>
 
   constructor() {
     super('caixa-dos-sonhos')
@@ -394,6 +428,7 @@ class CaixaDB extends Dexie {
     this.version(3).stores({ covers: 'id, bookId, ownerId' })
     this.version(6).stores({ entries: 'id, bookId, ownerId' })
     this.version(7).stores({ timelines: 'id, bookId, ownerId' })
+    this.version(8).stores({ trees: 'id, bookId, ownerId' })
   }
 }
 
@@ -401,7 +436,7 @@ export const db = new CaixaDB()
 
 export type SyncedTable =
   | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
-  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers' | 'entries' | 'timelines'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers' | 'entries' | 'timelines' | 'trees'
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

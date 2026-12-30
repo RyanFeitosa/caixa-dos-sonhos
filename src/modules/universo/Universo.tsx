@@ -16,6 +16,9 @@ const LinhasDoTempo = lazy(() => import('./tempo/LinhasDoTempo'))
 const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
 
 type Tab = 'personagens' | 'grupos' | 'locais' | 'fichas' | 'linguas' | 'relacoes' | 'ideias' | 'arvores' | 'tempo' | 'mapas' | 'regras'
+const Arvores = lazy(() => import('./arvores/Arvores'))
+const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
+
 const TAB_KEY = 'cds:uni-aba'
 
 export default function Universo() {
@@ -35,6 +38,7 @@ export default function Universo() {
   const rels = useLiveQuery(() => repos.relations.listByBook(bookId), [bookId])
   const nEvents = useLiveQuery(() => repos.timeline.listByBook(bookId).then((x) => x.length), [bookId])
   const nMaps = useLiveQuery(() => repos.maps.listByBook(bookId).then((x) => x.length), [bookId])
+  const nTrees = useLiveQuery(() => repos.trees.listByBook(bookId).then((x) => x.length), [bookId])
   const nRules = useLiveQuery(() => repos.rules.listByBook(bookId).then((x) => x.length), [bookId])
 
   // vindo do Manuscrito ("Abrir ficha"): abre direto a personagem
@@ -69,6 +73,7 @@ export default function Universo() {
     { id: 'linguas', label: 'Línguas', n: nLangs },
     { id: 'relacoes', label: 'Relações', n: rels.length, sec: 'Mundo' },
     { id: 'tempo', label: 'Linhas do tempo', n: nEvents },
+    { id: 'arvores', label: 'Árvores', n: nTrees },
     { id: 'mapas', label: 'Mapas', n: nMaps },
     { id: 'regras', label: 'Época e regras', n: nRules },
   ]
@@ -106,6 +111,9 @@ export default function Universo() {
           {tab === 'relacoes' && <Quadro bookId={bookId} ownerId={ownerId} bookTitle={book.title} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} />}
           {tab === 'locais' && <Places bookId={bookId} ownerId={ownerId} openId={placeId} onOpened={() => setPlaceId(null)} />}
           {tab === 'fichas' && <Fichas bookId={bookId} ownerId={ownerId} />}
+          {tab === 'arvores' && <Suspense fallback={<p className="muted">Abrindo as Árvores…</p>}><Arvores bookId={bookId} ownerId={ownerId} onOpenRef={(r) => {
+            if (r.type === 'char') { setTabRaw('personagens'); setFicha(r.id) } else setTab(r.type === 'place' ? 'locais' : 'regras')
+          }} /></Suspense>}
           {tab === 'linguas' && <Suspense fallback={<p className="muted">Abrindo as Línguas…</p>}><Linguas bookId={bookId} ownerId={ownerId} /></Suspense>}
           {tab === 'mapas' && <MapsTab bookId={bookId} ownerId={ownerId} onOpenChar={(id) => { setTab('personagens'); setFicha(id) }} onOpenPlace={(id) => { setTab('locais'); setPlaceId(id) }} />}
           {tab === 'tempo' && <Suspense fallback={<p className="muted">Abrindo as linhas do tempo…</p>}><LinhasDoTempo bookId={bookId} ownerId={ownerId} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} onOpenPlaces={() => setTab('locais')} onOpenChapter={openChapter} /></Suspense>}
