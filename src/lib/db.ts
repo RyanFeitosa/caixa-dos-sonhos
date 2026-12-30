@@ -188,9 +188,41 @@ export interface Place extends Base {
 export interface TimelineEvent extends Base {
   bookId: string
   title: string
+  /** Data por extenso, como aparece na tela ("Ano 312 da Era das Cinzas"). */
   when: string
   order: number
   description?: string
+  /** Linha do tempo a que pertence. Vazio = a primeira linha do livro. */
+  lineId?: string | null
+  /** Data no calendário da história. Sem `start`, o acontecimento fica em "Sem data". */
+  start?: StoryDate | null
+  end?: StoryDate | null
+  icon?: string
+  color?: string
+  charIds?: string[]
+  placeIds?: string[]
+  chapterId?: string | null
+}
+
+/** Data na história: só o ano é obrigatório (pode ser negativo). */
+export interface StoryDate { y: number; m?: number; d?: number }
+
+export interface Era {
+  id: string
+  name: string
+  color: string
+  start: number
+  /** Último ano da era. Vazio = ainda em curso. */
+  end?: number | null
+  description?: string
+}
+
+/** Uma linha do tempo do livro (a do mundo, a de uma guerra, a de uma família…), dividida em eras. */
+export interface TimelineLine extends Base {
+  bookId: string
+  name: string
+  order: number
+  eras: Era[]
 }
 
 export interface MapPin {
@@ -298,6 +330,7 @@ class CaixaDB extends Dexie {
   boards!: Table<Board, string>
   languages!: Table<Language, string>
   covers!: Table<Cover, string>
+  timelines!: Table<TimelineLine, string>
 
   constructor() {
     super('caixa-dos-sonhos')
@@ -321,6 +354,8 @@ class CaixaDB extends Dexie {
     })
     this.version(2).stores({ boards: 'id, bookId, ownerId', languages: 'id, bookId, ownerId' })
     this.version(3).stores({ covers: 'id, bookId, ownerId' })
+    // As versões 4 a 6 pertencem a outros módulos feitos em paralelo.
+    this.version(7).stores({ timelines: 'id, bookId, ownerId' })
   }
 }
 
@@ -328,7 +363,7 @@ export const db = new CaixaDB()
 
 export type SyncedTable =
   | 'books' | 'chapters' | 'characters' | 'relations' | 'places' | 'timeline'
-  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers'
+  | 'maps' | 'rules' | 'scenes' | 'arcs' | 'tracks' | 'boards' | 'languages' | 'covers' | 'timelines'
 
 export const uid = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto

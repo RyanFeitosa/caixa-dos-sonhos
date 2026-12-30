@@ -1,8 +1,7 @@
-import { motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { repos } from '../../lib/repository'
-import type { Place, TimelineEvent, WorldRule } from '../../lib/db'
+import type { Place, WorldRule } from '../../lib/db'
 import { Empty, Field, Pill, Sheet, readImage } from '../../components/ui'
 import { IconPlus, IconTrash } from '../../components/icons'
 
@@ -47,60 +46,6 @@ export function Places({ bookId, ownerId }: P) {
             <Field label="Tipo"><input className="input" value={edit.kind ?? ''} onChange={(e) => setEdit({ ...edit, kind: e.target.value })} placeholder="Reino, cidade, floresta…" /></Field>
             <Field label="Descrição"><textarea className="textarea" rows={7} value={edit.description ?? ''} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
             <div className="spread"><Pill variant="primary" onClick={save}>Salvar</Pill><Pill variant="danger" size="small" onClick={async () => { await repos.places.remove(edit.id); setEdit(null) }}>Excluir</Pill></div>
-          </>
-        )}
-      </Sheet>
-    </>
-  )
-}
-
-export function Timeline({ bookId, ownerId }: P) {
-  const list = useLiveQuery(async () => (await repos.timeline.listByBook(bookId)).sort((a, b) => a.order - b.order), [bookId])
-  const [edit, setEdit] = useState<TimelineEvent | null>(null)
-  if (!list) return null
-  const add = async () => setEdit(await repos.timeline.create(ownerId, { bookId, title: 'Novo acontecimento', when: '', order: (list.at(-1)?.order ?? 0) + 1, description: '' }))
-  const move = async (e: TimelineEvent, d: -1 | 1) => {
-    const i = list.findIndex((x) => x.id === e.id)
-    const o = list[i + d]
-    if (!o) return
-    await repos.timeline.update(e.id, { order: o.order }, { silent: true })
-    await repos.timeline.update(o.id, { order: e.order }, { silent: true })
-  }
-  return (
-    <>
-      <div className="spread" style={{ marginBottom: 16 }}>
-        <p className="muted" style={{ margin: 0 }}>Da criação do mundo ao último capítulo, em ordem.</p>
-        <Pill variant="primary" size="small" onClick={add}><IconPlus width={16} /> Acontecimento</Pill>
-      </div>
-      {list.length === 0 ? <Empty title="A história ainda não tem tempo" action={<Pill onClick={add}>Marcar o primeiro acontecimento</Pill>} /> : (
-        <div className="timeline">
-          <div className="tl-line" />
-          {list.map((e, i) => (
-            <motion.div key={e.id} className="tl-item" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05 }}>
-              <span className="tl-dot" />
-              <button className="glass tl-card" onClick={() => setEdit(e)}>
-                <small className="tl-when">{e.when || 'Quando?'}</small>
-                <b className="serif">{e.title}</b>
-                {e.description && <p>{e.description}</p>}
-              </button>
-              <span className="row tl-tools">
-                <button onClick={() => move(e, -1)} disabled={i === 0} aria-label="Antes">←</button>
-                <button onClick={() => move(e, 1)} disabled={i === list.length - 1} aria-label="Depois">→</button>
-              </span>
-            </motion.div>
-          ))}
-        </div>
-      )}
-      <Sheet open={!!edit} onClose={() => setEdit(null)} title="Acontecimento">
-        {edit && (
-          <>
-            <Field label="Quando"><input className="input" value={edit.when} onChange={(e) => setEdit({ ...edit, when: e.target.value })} placeholder="Ano 312 da Era das Cinzas" /></Field>
-            <Field label="O que aconteceu"><input className="input" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
-            <Field label="Detalhes"><textarea className="textarea" rows={6} value={edit.description ?? ''} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></Field>
-            <div className="spread">
-              <Pill variant="primary" onClick={async () => { await repos.timeline.update(edit.id, { when: edit.when, title: edit.title, description: edit.description }); setEdit(null) }}>Salvar</Pill>
-              <Pill variant="danger" size="small" onClick={async () => { await repos.timeline.remove(edit.id); setEdit(null) }}>Excluir</Pill>
-            </div>
           </>
         )}
       </Sheet>

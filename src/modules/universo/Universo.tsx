@@ -4,13 +4,14 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useWorkspace } from '../../auth/session'
 import { repos } from '../../lib/repository'
 import { Empty, ModuleHead, Tabs } from '../../components/ui'
-import { Places, Rules, Timeline } from './World'
+import { Places, Rules } from './World'
 import { Maps } from './Maps'
 import { Quadro } from './Quadro'
 import { Ficha } from './Ficha'
 import { Enciclopedia, Glance, NO_GROUP, UNCITED } from './Enciclopedia'
 import { chapterTexts, citations } from './citations'
 const Cartografia = lazy(() => import('../mapas/Mapas'))
+const LinhasDoTempo = lazy(() => import('./tempo/LinhasDoTempo'))
 const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
 
 type Tab = 'personagens' | 'grupos' | 'locais' | 'linguas' | 'relacoes' | 'tempo' | 'mapas' | 'regras'
@@ -63,7 +64,7 @@ export default function Universo() {
     { id: 'locais', label: 'Locais', n: nPlaces },
     { id: 'linguas', label: 'Línguas', n: nLangs },
     { id: 'relacoes', label: 'Relações', n: rels.length, sec: 'Mundo' },
-    { id: 'tempo', label: 'Linha do tempo', n: nEvents },
+    { id: 'tempo', label: 'Linhas do tempo', n: nEvents },
     { id: 'mapas', label: 'Mapas', n: nMaps },
     { id: 'regras', label: 'Época e regras', n: nRules },
   ]
@@ -73,7 +74,7 @@ export default function Universo() {
   return (
     <>
       <ModuleHead title="Universo" sub="A base viva da sua história: quem vive nela, onde e sob quais leis." />
-      <div className={`uni ${tab === 'personagens' && !cur ? 'with-glance' : ''} ${tab === 'relacoes' || tab === 'mapas' ? 'wide' : ''}`}>
+      <div className={`uni ${tab === 'personagens' && !cur ? 'with-glance' : ''} ${tab === 'relacoes' || tab === 'mapas' || tab === 'tempo' ? 'wide' : ''}`}>
         <nav className="uni-nav" aria-label="Seções do Universo">
           {NAV.map((n) => (
             <div key={n.id} className="uni-nav-item">
@@ -101,7 +102,7 @@ export default function Universo() {
           {tab === 'relacoes' && <Quadro bookId={bookId} ownerId={ownerId} bookTitle={book.title} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} />}
           {tab === 'locais' && <Places bookId={bookId} ownerId={ownerId} />}
           {tab === 'linguas' && <Suspense fallback={<p className="muted">Abrindo as Línguas…</p>}><Linguas bookId={bookId} ownerId={ownerId} /></Suspense>}
-          {tab === 'tempo' && <Timeline bookId={bookId} ownerId={ownerId} />}
+          {tab === 'tempo' && <Suspense fallback={<p className="muted">Abrindo as linhas do tempo…</p>}><LinhasDoTempo bookId={bookId} ownerId={ownerId} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} onOpenPlaces={() => setTab('locais')} onOpenChapter={openChapter} /></Suspense>}
           {tab === 'mapas' && <MapsTab bookId={bookId} ownerId={ownerId} />}
           {tab === 'regras' && <Rules bookId={bookId} ownerId={ownerId} />}
         </motion.div>

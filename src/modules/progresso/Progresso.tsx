@@ -37,7 +37,7 @@ export default function Progresso() {
   let streak = 0
   for (let i = days.length - 1; i >= 0; i--) { if (days[i].words > 0) streak++; else if (i !== days.length - 1) break }
 
-  const groups: Record<string, string[]> = { historia: ['chapters', 'scenes', 'books'], lore: ['characters', 'relations', 'places', 'rules', 'maps'], tempo: ['timeline', 'arcs'] }
+  const groups: Record<string, string[]> = { historia: ['chapters', 'scenes', 'books'], lore: ['characters', 'relations', 'places', 'rules', 'maps'], tempo: ['timeline', 'timelines', 'arcs'] }
   const acts = data.activity.filter((a) => filter === 'tudo' || groups[filter].includes(a.table)).slice(0, 40)
 
   const addArc = () => repos.arcs.create(ownerId, { bookId: book.id, name: 'Novo arco', color: ['#c4343e', '#d6b062', '#6aa58a', '#8aa0d6'][data.arcs.length % 4], progress: 0 })
