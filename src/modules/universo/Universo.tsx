@@ -19,6 +19,9 @@ type Tab = 'personagens' | 'grupos' | 'locais' | 'fichas' | 'linguas' | 'relacoe
 const Arvores = lazy(() => import('./arvores/Arvores'))
 const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
 
+const QuadroBranco = lazy(() => import('./branco/QuadroBranco'))
+const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
+
 const TAB_KEY = 'cds:uni-aba'
 
 export default function Universo() {
@@ -37,6 +40,7 @@ export default function Universo() {
   const nLangs = useLiveQuery(() => repos.languages.listByBook(bookId).then((x) => x.length), [bookId])
   const rels = useLiveQuery(() => repos.relations.listByBook(bookId), [bookId])
   const nEvents = useLiveQuery(() => repos.timeline.listByBook(bookId).then((x) => x.length), [bookId])
+  const nWb = useLiveQuery(() => repos.whiteboards.listByBook(bookId).then((x) => x.length), [bookId])
   const nMaps = useLiveQuery(() => repos.maps.listByBook(bookId).then((x) => x.length), [bookId])
   const nTrees = useLiveQuery(() => repos.trees.listByBook(bookId).then((x) => x.length), [bookId])
   const nRules = useLiveQuery(() => repos.rules.listByBook(bookId).then((x) => x.length), [bookId])
@@ -74,6 +78,7 @@ export default function Universo() {
     { id: 'relacoes', label: 'Relações', n: rels.length, sec: 'Mundo' },
     { id: 'tempo', label: 'Linhas do tempo', n: nEvents },
     { id: 'arvores', label: 'Árvores', n: nTrees },
+    { id: 'ideias', label: 'Quadro branco', n: nWb },
     { id: 'mapas', label: 'Mapas', n: nMaps },
     { id: 'regras', label: 'Época e regras', n: nRules },
   ]
@@ -114,6 +119,14 @@ export default function Universo() {
           {tab === 'arvores' && <Suspense fallback={<p className="muted">Abrindo as Árvores…</p>}><Arvores bookId={bookId} ownerId={ownerId} onOpenRef={(r) => {
             if (r.type === 'char') { setTabRaw('personagens'); setFicha(r.id) } else setTab(r.type === 'place' ? 'locais' : 'regras')
           }} /></Suspense>}
+          {tab === 'ideias' && (
+            <Suspense fallback={<p className="muted">Abrindo o quadro branco…</p>}>
+              <QuadroBranco bookId={bookId} ownerId={ownerId} onOpenRef={(r) => {
+                if (r.table === 'characters') { setTabRaw('personagens'); setFicha(r.id) }
+                else setTab(({ places: 'locais', timeline: 'tempo', rules: 'regras', maps: 'mapas', languages: 'linguas' } as const)[r.table])
+              }} />
+            </Suspense>
+          )}
           {tab === 'linguas' && <Suspense fallback={<p className="muted">Abrindo as Línguas…</p>}><Linguas bookId={bookId} ownerId={ownerId} /></Suspense>}
           {tab === 'mapas' && <MapsTab bookId={bookId} ownerId={ownerId} onOpenChar={(id) => { setTab('personagens'); setFicha(id) }} onOpenPlace={(id) => { setTab('locais'); setPlaceId(id) }} />}
           {tab === 'tempo' && <Suspense fallback={<p className="muted">Abrindo as linhas do tempo…</p>}><LinhasDoTempo bookId={bookId} ownerId={ownerId} onOpenChar={(id) => { setTabRaw('personagens'); setFicha(id) }} onOpenPlaces={() => setTab('locais')} onOpenChapter={openChapter} /></Suspense>}
