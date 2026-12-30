@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useWorkspace } from '../../auth/session'
 import { repos } from '../../lib/repository'
 import type { Character } from '../../lib/db'
@@ -9,6 +9,7 @@ import { IconPlus } from '../../components/icons'
 import { RelationsGraph } from './RelationsGraph'
 import { Places, Rules, Timeline } from './World'
 import { Maps } from './Maps'
+const Cartografia = lazy(() => import('../mapas/Mapas'))
 
 type Tab = 'personagens' | 'relacoes' | 'locais' | 'tempo' | 'mapas' | 'regras'
 
@@ -125,9 +126,25 @@ export default function Universo() {
         {tab === 'relacoes' && <RelationsGraph bookId={book.id} ownerId={ownerId} />}
         {tab === 'locais' && <Places bookId={book.id} ownerId={ownerId} />}
         {tab === 'tempo' && <Timeline bookId={book.id} ownerId={ownerId} />}
-        {tab === 'mapas' && <Maps bookId={book.id} ownerId={ownerId} />}
+        {tab === 'mapas' && <MapsTab bookId={book.id} ownerId={ownerId} />}
         {tab === 'regras' && <Rules bookId={book.id} ownerId={ownerId} />}
       </motion.div>
     </>
+  )
+}
+
+/** Aba Mapas: a Cartografia (pincéis) e, ao lado, os mapas enviados como imagem com marcos. */
+function MapsTab({ bookId, ownerId }: { bookId: string; ownerId: string }) {
+  const [sub, setSub] = useState<'desenhar' | 'imagens'>(() => (localStorage.getItem('cds:mapas-sub') as 'desenhar' | 'imagens') || 'desenhar')
+  const pick = (v: 'desenhar' | 'imagens') => { setSub(v); try { localStorage.setItem('cds:mapas-sub', v) } catch { /* */ } }
+  return (
+    <div className="maps-tab">
+      <div className="maps-sub">
+        <Tabs id="uni-mapas" value={sub} onChange={pick} items={[{ id: 'desenhar', label: 'Cartografia (pincéis)' }, { id: 'imagens', label: 'Imagens e marcos' }]} />
+      </div>
+      {sub === 'desenhar'
+        ? <Suspense fallback={<p className="muted">Abrindo a Cartografia…</p>}><Cartografia embedded /></Suspense>
+        : <Maps bookId={bookId} ownerId={ownerId} />}
+    </div>
   )
 }

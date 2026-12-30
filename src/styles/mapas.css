@@ -1,0 +1,49 @@
+/* Cartografia: editor de mapas com pincéis */
+.mapas { display: grid; gap: 14px; }
+.mp { display: grid; grid-template-columns: 236px minmax(0, 1fr) 250px; gap: 14px; align-items: start; }
+@media (max-width: 1560px) { .mp { grid-template-columns: 220px minmax(0, 1fr); } .mp-side { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); } }
+@media (max-width: 760px) { .mp { grid-template-columns: minmax(0, 1fr); } .mp-tools { order: 2; } .mp-center { order: 1; } .mp-side { order: 3; } }
+
+.mp-tools, .mp-side { padding: 14px; border-radius: 20px; display: grid; gap: 14px; }
+.mp-group { display: grid; gap: 10px; align-content: start; }
+.mp-h { font: 600 11px/1 Inter, sans-serif; letter-spacing: 0.14em; text-transform: uppercase; color: var(--gold); }
+.mp-hint { margin: 0; font-size: 12.5px; color: var(--ink-faint); line-height: 1.45; }
+.mp-toolgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.mp-tool { display: grid; justify-items: center; gap: 4px; padding: 8px 2px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--ink-soft); cursor: pointer; font: 500 10.5px/1 Inter, sans-serif; }
+.mp-tool:hover { color: var(--ink); border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
+.mp-tool.on { background: var(--gold-soft); color: var(--ink); border-color: var(--gold); }
+.mp-tool svg { color: var(--gold); }
+.mp-dots, .mp-dash { font: 700 15px/17px Inter, sans-serif; color: var(--gold); height: 17px; letter-spacing: 1px; }
+.mp-brushes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mp-brush { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 5px; border-radius: 14px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; font: 500 12.5px/1.1 Inter, sans-serif; text-align: left; }
+.mp-brush img { width: 34px; height: 34px; flex: none; border-radius: 50%; }
+.mp-brush:hover { border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
+.mp-brush.on { background: var(--gold-soft); border-color: var(--gold); }
+.mp-range { display: grid; grid-template-columns: auto minmax(0, 1fr) 30px; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-soft); }
+.mp-range input { width: 100%; accent-color: var(--gold); }
+.mp-range b { font-weight: 600; text-align: right; font-size: 12px; }
+.mp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-chips .chip { font-size: 12px; }
+.mp-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; cursor: pointer; }
+.mp-check input { accent-color: var(--gold); }
+.mp-col { display: grid; gap: 6px; }
+.mp-field { display: grid; gap: 6px; font-size: 12.5px; color: var(--ink-soft); }
+.mp-steps { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; color: var(--ink-soft); line-height: 1.4; }
+.mp-steps b { color: var(--ink); font-weight: 600; }
+
+.mp-center { display: grid; gap: 10px; min-width: 0; }
+.mp-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 10px; border-radius: 18px; }
+.mp-name { max-width: 280px; font-family: 'Cinzel', serif; }
+.mp-stage {
+  position: relative; width: 100%; aspect-ratio: 16 / 10; max-height: calc(100svh - 190px); min-height: 320px;
+  border-radius: 18px; overflow: hidden; background: #1b140f; touch-action: none; user-select: none;
+  box-shadow: 0 24px 60px rgba(0,0,0,.35); border: 1px solid var(--line);
+}
+.mp-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+.mp-stage.pan canvas { cursor: grab; }
+.mp-stage.pan canvas:active { cursor: grabbing; }
+.mp-stage.brush canvas { cursor: none; }
+.mp-cursor { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 50%; border: 1.5px solid rgba(47, 34, 23, 0.85); box-shadow: 0 0 0 1px rgba(255, 248, 230, 0.7); opacity: 0; }
+.mp-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--ink-soft); font-family: 'Cormorant Garamond', serif; font-size: 20px; }
+@media (max-width: 760px) { .mp-stage { aspect-ratio: 4 / 3; } .mp-toolgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mp-brushes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.maps-tab { display: grid; gap: 14px; } .maps-sub { display: flex; }
