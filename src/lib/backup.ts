@@ -18,7 +18,11 @@ interface BackupFile {
 const blobToDataUrl = (b: Blob) => new Promise<string>((res, rej) => {
   const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(b)
 })
-const dataUrlToBlob = async (u: string) => (await fetch(u)).blob()
+// sem fetch: a prévia online bloqueia endereços data:
+const dataUrlToBlob = (u: string) => {
+  const [cab, b64] = u.split(',')
+  return new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: cab.match(/^data:([^;]*)/)?.[1] })
+}
 
 export async function exportBackup(ownerId: string, author: string): Promise<Blob> {
   const out: BackupFile = { app: 'caixa-dos-sonhos', version: 1, exportedAt: new Date().toISOString(), author, tables: {}, stats: [] }
@@ -42,7 +46,7 @@ export async function importBackup(ownerId: string, file: File): Promise<number>
     const rows = data.tables[t] ?? []
     for (const raw of rows) {
       const row: Record<string, unknown> = { ...raw, ownerId }
-      if (t === 'tracks' && typeof row.blobData === 'string') { row.blob = await dataUrlToBlob(row.blobData); delete row.blobData }
+      if (t === 'tracks' && typeof row.blobData === 'string') { row.blob = dataUrlToBlob(row.blobData); delete row.blobData }
       const cur = await db.table(t).get(row.id as string)
       if (cur && (cur.updatedAt ?? 0) > ((row.updatedAt as number) ?? 0)) continue
       await db.table(t).put(row)

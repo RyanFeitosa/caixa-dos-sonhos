@@ -18,13 +18,14 @@ export default function QuadroBranco({ bookId, ownerId, onOpenRef }: { bookId: s
   const [menu, setMenu] = useState(false)
 
   const refs = useLiveQuery(async () => {
-    const [cs, ps, ts, rs, ms, ls] = await Promise.all([
-      repos.characters.listByBook(bookId), repos.places.listByBook(bookId), repos.timeline.listByBook(bookId),
+    const [cs, ps, es, ts, rs, ms, ls] = await Promise.all([
+      repos.characters.listByBook(bookId), repos.places.listByBook(bookId), repos.entries.listByBook(bookId), repos.timeline.listByBook(bookId),
       repos.rules.listByBook(bookId), repos.maps.listByBook(bookId), repos.languages.listByBook(bookId),
     ])
     const out: Omit<RefInfo, 'key'>[] = [
       ...cs.map((c) => ({ table: 'characters' as const, id: c.id, kind: 'Personagem', title: c.name, sub: c.role || c.bio, image: c.portrait, color: c.color })),
       ...ps.map((p) => ({ table: 'places' as const, id: p.id, kind: p.kind || 'Local', title: p.name, sub: p.description, image: p.image, color: '#3f7a5c' })),
+      ...es.map((e) => ({ table: 'entries' as const, id: e.id, kind: e.kind || 'Ficha', title: e.name, sub: e.description, image: e.image, color: '#6a4c86' })),
       ...ts.sort((a, b) => a.order - b.order).map((t) => ({ table: 'timeline' as const, id: t.id, kind: t.when || 'Acontecimento', title: t.title, sub: t.description, color: '#5a6fb0' })),
       ...rs.map((r) => ({ table: 'rules' as const, id: r.id, kind: CAT[r.category] ?? 'Regra', title: r.title, sub: r.description, color: '#7a55a8' })),
       ...ms.map((m) => ({ table: 'maps' as const, id: m.id, kind: 'Mapa', title: m.name, image: m.image, color: '#8a6a35' })),

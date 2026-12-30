@@ -12,16 +12,12 @@ import { Enciclopedia, Glance, NO_GROUP, UNCITED } from './Enciclopedia'
 import { chapterTexts, citations } from './citations'
 const Cartografia = lazy(() => import('../mapas/Mapas'))
 const Interativo = lazy(() => import('../mapas/Interativo'))
-const LinhasDoTempo = lazy(() => import('./tempo/LinhasDoTempo'))
-const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
-
-type Tab = 'personagens' | 'grupos' | 'locais' | 'fichas' | 'linguas' | 'relacoes' | 'ideias' | 'arvores' | 'tempo' | 'mapas' | 'regras'
 const Arvores = lazy(() => import('./arvores/Arvores'))
-const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
-
 const QuadroBranco = lazy(() => import('./branco/QuadroBranco'))
 const Linguas = lazy(() => import('./lingua/Linguas').then((m) => ({ default: m.Linguas })))
+const LinhasDoTempo = lazy(() => import('./tempo/LinhasDoTempo'))
 
+type Tab = 'personagens' | 'grupos' | 'locais' | 'fichas' | 'linguas' | 'relacoes' | 'ideias' | 'arvores' | 'tempo' | 'mapas' | 'regras'
 const TAB_KEY = 'cds:uni-aba'
 
 export default function Universo() {
@@ -123,7 +119,7 @@ export default function Universo() {
             <Suspense fallback={<p className="muted">Abrindo o quadro branco…</p>}>
               <QuadroBranco bookId={bookId} ownerId={ownerId} onOpenRef={(r) => {
                 if (r.table === 'characters') { setTabRaw('personagens'); setFicha(r.id) }
-                else setTab(({ places: 'locais', timeline: 'tempo', rules: 'regras', maps: 'mapas', languages: 'linguas' } as const)[r.table])
+                else setTab(({ places: 'locais', entries: 'fichas', timeline: 'tempo', rules: 'regras', maps: 'mapas', languages: 'linguas' } as const)[r.table])
               }} />
             </Suspense>
           )}

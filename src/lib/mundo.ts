@@ -85,6 +85,7 @@ natal pascoa brasil portugal capitulo parte livro prologo epilogo
 ontem hoje amanha logo talvez enfim afinal alias entretanto contudo todavia portanto assim apesar embora ninguem alguem algo cada aquele aquela
 havia houve era eram foram estava estavam tinha tinham fora seria havendo voce voces ele ela eles elas obrigado obrigada adeus ola oi sim nao claro
 mae pai filho filha irmao irma avo tio tia menino menina rapaz garota garoto homem mulher rei rainha principe princesa
+cem cento duzentos duzentas trezentos quatrocentos quinhentos mil dois duas tres quatro cinco seis sete oito nove dez onze doze vinte trinta quarenta cinquenta
 primeiro primeira segundo terceiro ultimo ultima durante perto longe dentro fora acima abaixo atras diante alem enquanto apenas somente ainda tambem
 eis quase jamais tampouco porem conforme segundo caso senao tanto tal tais quanto quantos quanta outrora agora bom boa mal`).split(/\s+/))
 const common = (w: string) => { const s = strip(w); return STOP.has(s) || COMMON.has(s) }

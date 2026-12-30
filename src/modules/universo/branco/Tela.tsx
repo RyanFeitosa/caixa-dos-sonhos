@@ -45,6 +45,7 @@ export function Tela({ board, refs, refMap, onOpenRef, head }: { board: Whiteboa
   const VIEW = `cds:branco-view:${board.id}`
   const [items, setItems] = useState<WbItem[]>(board.items)
   const cur = useRef(items)
+  const [semVista] = useState(() => { try { return !localStorage.getItem(VIEW) } catch { return true } })
   const [view, setView] = useState<View>(() => { try { return JSON.parse(localStorage.getItem(VIEW) || '') as View } catch { return { x: 60, y: 90, k: 1 } } })
   const [tool, setTool] = useState<Tool>('mover')
   const [shape, setShape] = useState<WbShape>('retangulo')
@@ -408,6 +409,9 @@ export function Tela({ board, refs, refMap, onOpenRef, head }: { board: Whiteboa
     const k = Math.min(1.25, Math.max(0.15, Math.min(aw / (x1 - x0 || 1), ah / (y1 - y0 || 1))))
     setView({ k, x: 30 + (aw - (x1 - x0) * k) / 2 - x0 * k, y: 70 + (ah - (y1 - y0) * k) / 2 - y0 * k })
   }
+  // primeira visita a este quadro no aparelho: abre mostrando tudo
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { if (semVista) fit() }, [])
   const zoomBy = (f: number) => { const r = box.current!.getBoundingClientRect(); setView((v) => zoomed(v, v.k * f, { x: r.width / 2, y: r.height / 2 })) }
   const choose = (t: Tool) => { finishEdit(); setTool(t); setPop(null); setPend(null); setAlvo(null); if (t !== 'mover') setSel([]) }
 

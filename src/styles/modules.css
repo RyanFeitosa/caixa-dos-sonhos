@@ -226,7 +226,8 @@ body.foco .ws { padding-left: 0; }
 kbd { font: 12px 'Inter Variable', Inter, sans-serif; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--gold-soft); }
 @media (max-width: 860px) {
   .settings { grid-template-columns: 1fr; }
-  .settings-nav { position: static; grid-auto-flow: column; overflow-x: auto; }
+  .settings-nav { position: static; display: flex; overflow-x: auto; }
+  .settings-nav button { flex: none; white-space: nowrap; }
   .settings-nav button small { display: none; }
   .theme-cards { grid-template-columns: 1fr; }
   .set-row { flex-direction: column; align-items: flex-start; }

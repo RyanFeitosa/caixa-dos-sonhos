@@ -56,3 +56,8 @@ Implemente um `RemoteAdapter` (`push` e `pull`) e registre com `syncEngine.setAd
 - `***`, `#` ou `~` sozinhos numa linha viram quebra de cena com ornamento.
 - Primeiro parágrafo e o que vem depois de uma quebra ficam sem recuo; capitular automática.
 - Colar texto do Word ou da web vira parágrafos limpos.
+
+## Livro de exemplo (prévia online)
+
+`npm run build:preview-online` gera a prévia com um botão "Abrir o livro de exemplo", que cria um perfil com todas as ferramentas preenchidas. O app instalado (`npm run build`) não leva esses dados.
+Texto em `exemplo/texto.ts`, fichas e mapas em `exemplo/conteudo.ts`. Para refazer o arquivo `exemplo/dados.json`: `node exemplo/gerar.mjs` (precisa de Playwright e ffmpeg).

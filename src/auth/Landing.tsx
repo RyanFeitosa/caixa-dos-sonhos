@@ -4,6 +4,7 @@ import {
   IconPin, IconQuill, IconShelf, IconShield, IconSpark, IconSun, IconTower, IconUniverse, IconUser, IconVault, IconLink, IconScroll, IconImage,
 } from '../components/icons'
 import { Logo } from '../components/Logo'
+import { TEM_EXEMPLO } from '../lib/exemplo'
 import { usePrefs, type Accent } from '../lib/prefs'
 import { useSession, type Theme } from './session'
 import { Night, useReveal } from './landing/Night'
@@ -39,9 +40,12 @@ const TOOLS: { t: string; to: string; icon: ReactNode; soon?: boolean }[] = [
   { t: 'Roteiro', to: 'roteiro', icon: <IconBoard width={17} /> },
   { t: 'Relações', to: 'roteiro', icon: <IconLink width={17} /> },
   { t: 'Diagramação', to: 'diagramacao', icon: <IconLayout width={17} /> },
-  { t: 'Capa aberta', to: 'diagramacao', icon: <IconImage width={17} />, soon: true },
+  { t: 'Capa aberta', to: 'diagramacao', icon: <IconImage width={17} /> },
   { t: 'Mapas', to: 'mapas', icon: <IconPin width={17} /> },
-  { t: 'Línguas', to: 'universo', icon: <IconTower width={17} />, soon: true },
+  { t: 'Linhas do tempo', to: 'universo', icon: <IconScroll width={17} /> },
+  { t: 'Árvores', to: 'universo', icon: <IconUniverse width={17} /> },
+  { t: 'Quadro branco', to: 'universo', icon: <IconBoard width={17} /> },
+  { t: 'Línguas', to: 'universo', icon: <IconTower width={17} /> },
   { t: 'Sala de música', to: 'cofre', icon: <IconMusic width={17} /> },
   { t: 'Cofre com senha', to: 'cofre', icon: <IconVault width={17} /> },
   { t: 'Backup', to: 'cofre', icon: <IconDatabase width={17} /> },
@@ -89,7 +93,13 @@ function Feature({ id, kicker, title, children, demo, flip = false, soon = false
 }
 
 export function Landing({ onEnter }: { onEnter: () => void }) {
-  const { theme, setTheme } = useSession()
+  const { theme, setTheme, openExample } = useSession()
+  const [abrindo, setAbrindo] = useState(false)
+  const [erro, setErro] = useState('')
+  const verExemplo = async () => {
+    setAbrindo(true); setErro('')
+    try { await openExample() } catch { setErro('Não deu para abrir o livro de exemplo. Tente de novo.'); setAbrindo(false) }
+  }
   const { prefs, set } = usePrefs()
   const rootRef = useRef<HTMLDivElement>(null)
   const [genre, setGenre] = useState(0)
@@ -135,9 +145,11 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
           <b key={genre} className="lp-genre">{GENRES[genre]}</b>
         </p>
         <div className="lp-cta">
-          <button type="button" className="lp-btn solid big" onClick={onEnter}>Abrir minha Caixa</button>
-          <button type="button" className="lp-btn big" onClick={() => go('ferramentas')}>Ver por dentro</button>
+          {TEM_EXEMPLO && <button type="button" className="lp-btn solid big" onClick={verExemplo} disabled={abrindo}>{abrindo ? 'Abrindo o livro…' : 'Abrir o livro de exemplo'}</button>}
+          <button type="button" className={`lp-btn big ${TEM_EXEMPLO ? '' : 'solid'}`} onClick={onEnter}>Abrir minha Caixa</button>
+          {!TEM_EXEMPLO && <button type="button" className="lp-btn big" onClick={() => go('ferramentas')}>Ver por dentro</button>}
         </div>
+        {erro && <p role="alert">{erro}</p>}
         <div className="lp-scroll"><i /></div>
       </section>
 
@@ -208,7 +220,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
 
       <Feature id="universo" flip kicker="Universo" title="A enciclopédia *do seu mundo*." demo={<UniverseDemo />}>
         <p>Cada personagem, reino, criatura ou divindade ganha uma página com retrato, apelidos e atributos. Chega de procurar em três cadernos a cor dos olhos de alguém.</p>
-        <p>Escreveu o nome no texto? Um clique e a ficha abre, sem sair da escrita. Em breve, a aba Línguas: alfabeto, fonemas e tradutor do seu povo.</p>
+        <p>Escreveu o nome no texto? Um clique e a ficha abre, sem sair da escrita. E na aba Línguas o seu povo ganha alfabeto, sons e tradutor.</p>
       </Feature>
 
       <Feature id="roteiro" kicker="Roteiro · Relações" title="A história *vista de cima*." demo={<PlotDemo />}>
@@ -223,7 +235,7 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
 
       <Feature id="diagramacao" kicker="Diagramação" title="Escreveu? *O livro sai pronto.*" demo={<CoverDemo />}>
         <p>A Diagramação monta o miolo com margens, fontes, capitulares e ornamentos, e gera o PDF para a gráfica e o EPUB para leitores digitais.</p>
-        <p>A capa aberta (orelha, contracapa, lombada, capa e orelha) chega em breve, com as medidas calculadas pelo número de páginas e um molde para baixar.</p>
+        <p>A capa aberta (orelha, contracapa, lombada, capa e orelha) tem as medidas calculadas pelo número de páginas e um molde para baixar.</p>
       </Feature>
 
       {/* ---------- Cofre ---------- */}

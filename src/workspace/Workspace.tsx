@@ -5,6 +5,7 @@ import { useSession } from '../auth/session'
 import { db } from '../lib/db'
 import { syncEngine } from '../lib/sync'
 import { IconGear, IconGlass, IconLock, IconMoon, IconOut, IconPlus, IconSun } from '../components/icons'
+import { EXEMPLO_ID, EXEMPLO_SENHA } from '../lib/exemplo'
 import { usePrefs } from '../lib/prefs'
 import { Logo } from '../components/Logo'
 import { Pill } from '../components/ui'
@@ -64,6 +65,7 @@ function LockScreen() {
         <div style={{ display: 'grid', placeItems: 'center', marginBottom: 6 }}><Logo variant="completo" size={120} /></div>
         <h2 className="display">Caixa fechada</h2>
         <p className="sub">{profile?.name}, digite sua senha para continuar.</p>
+        {profile?.id === EXEMPLO_ID && <p className="note">Perfil de exemplo. Senha: <b>{EXEMPLO_SENHA}</b></p>}
         <div style={{ display: 'grid', gap: 12 }}>
           <input className="input" type="password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Senha" />
           {err && <p className="error">Senha incorreta.</p>}

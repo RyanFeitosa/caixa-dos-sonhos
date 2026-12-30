@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react'
+import { cpSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
@@ -12,6 +13,8 @@ export default defineConfig(({ mode }) => {
   resolve: artifact ? { alias: [{ find: /^(.*)\/styles\/fonts\.css$/, replacement: '$1/styles/fonts-web.css' }] } : undefined,
   plugins: [
     react(),
+    // o livro de exemplo acompanha só a prévia online
+    artifact && { name: 'livro-de-exemplo', closeBundle() { cpSync('exemplo/dados.json', 'dist-artifact/exemplo/dados.json') } },
     !artifact && VitePWA({
       registerType: 'autoUpdate',
       injectRegister: 'script-defer',

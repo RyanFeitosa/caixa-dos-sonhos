@@ -135,7 +135,7 @@ export interface Board extends Base {
 }
 
 /** Quadro branco de ideias (Universo › Quadro branco): notas adesivas, texto, formas, fichas, imagens, traços e linhas. */
-export type WbRefTable = 'characters' | 'places' | 'timeline' | 'rules' | 'maps' | 'languages'
+export type WbRefTable = 'characters' | 'places' | 'entries' | 'timeline' | 'rules' | 'maps' | 'languages'
 export type WbShape = 'retangulo' | 'arredondado' | 'elipse' | 'triangulo' | 'losango'
 /** Ponta de linha: presa a um item (id) ou solta no quadro (x, y). */
 export interface WbEnd { id?: string; x: number; y: number }
