@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, uid, type Book, type Profile } from '../lib/db'
 import { repos } from '../lib/repository'
 import { hashPassword, verifyPassword } from '../lib/vault'
-import { prepararExemplo } from '../lib/exemplo'
+import { EXEMPLO_ID, TEM_EXEMPLO, prepararExemplo } from '../lib/exemplo'
 
 export type Theme = 'claro' | 'escuro' | 'glass'
 export const THEMES: { id: Theme; label: string; sub: string }[] = [
@@ -88,6 +88,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (saved && books.some((b) => b.id === saved)) setBookIdState(saved)
     else if (books.length && !books.some((b) => b.id === bookId)) setBookIdState(books[0].id)
   }, [profileId, books, bookId])
+
+  // sessão do livro de exemplo que ficou aberta desde uma prévia anterior também recebe as novidades
+  useEffect(() => { if (TEM_EXEMPLO && profileId === EXEMPLO_ID) prepararExemplo().catch(() => {}) }, [profileId])
 
   const setBookId = useCallback((id: string) => {
     setBookIdState(id)

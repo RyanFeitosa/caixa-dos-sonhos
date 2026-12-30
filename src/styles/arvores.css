@@ -21,7 +21,7 @@
 .av-name { flex: 1 1 240px; min-width: 0; border: 0; border-bottom: 1px solid transparent; background: none; color: var(--ink); font-size: 24px; padding: 2px 0; }
 .av-name:hover, .av-name:focus { outline: none; border-bottom-color: var(--gold); }
 
-.av-stage { position: relative; height: max(520px, calc(100svh - 270px)); overflow: hidden; border-radius: 20px; border: 1px solid var(--line); touch-action: none; user-select: none; cursor: grab; color: var(--paper-ink);
+.av-stage { position: relative; height: max(440px, calc(100svh - 292px - var(--dock-h, 0px))); overflow: hidden; border-radius: 20px; border: 1px solid var(--line); touch-action: none; user-select: none; cursor: grab; color: var(--paper-ink);
   background: radial-gradient(ellipse at 50% 40%, transparent 55%, color-mix(in srgb, var(--sepia) 16%, transparent)), var(--paper); }
 .av-stage.dragging { cursor: grabbing; }
 .av-stage.list { height: auto; min-height: 520px; touch-action: auto; user-select: auto; cursor: auto; }

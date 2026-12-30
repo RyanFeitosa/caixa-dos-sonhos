@@ -36,7 +36,7 @@ const TOOLS: { t: string; to: string; icon: ReactNode; soon?: boolean }[] = [
   { t: 'Minha estante', to: 'biblioteca', icon: <IconShelf width={17} /> },
   { t: 'Universo', to: 'universo', icon: <IconUniverse width={17} /> },
   { t: 'Fichas', to: 'universo', icon: <IconUser width={17} /> },
-  { t: 'Roteiro', to: 'roteiro', icon: <IconBoard width={17} /> },
+  { t: 'Enredo', to: 'roteiro', icon: <IconBoard width={17} /> },
   { t: 'Relações', to: 'roteiro', icon: <IconLink width={17} /> },
   { t: 'Diagramação', to: 'diagramacao', icon: <IconLayout width={17} /> },
   { t: 'Capa aberta', to: 'diagramacao', icon: <IconImage width={17} /> },
@@ -207,8 +207,8 @@ export function Landing({ onEnter }: { onEnter: () => void }) {
         <p>Escreveu o nome no texto? Um clique e a ficha abre, sem sair da escrita. E na aba Línguas o seu povo ganha alfabeto, sons e tradutor.</p>
       </Feature>
 
-      <Feature id="roteiro" kicker="Roteiro · Relações" title="A história *vista de cima*." demo={<PlotDemo />}>
-        <p>Cada cena vira um cartão num quadro. Puxe um fio de um cartão a outro e enxergue a teia: quem ama quem, quem trai quem, o que causou o quê.</p>
+      <Feature id="roteiro" kicker="Enredo · Relações" title="A história *vista de cima*." demo={<PlotDemo />}>
+        <p>Cada acontecimento vira um cartão num quadro. Puxe um fio de um cartão a outro e enxergue a teia: quem ama quem, quem trai quem, o que causou o quê.</p>
         <p>Os furos aparecem antes do capítulo trinta, não depois.</p>
       </Feature>
 

@@ -6,7 +6,7 @@ import { IconX } from '../../components/icons'
 import { Pill } from '../../components/ui'
 import { COVER2_CSS, Face, geometry, spineWidth, type DadosCapa } from './CapaAberta'
 import { LivroAberto, folhasDe, type FolhaDoLivro } from './LivroAberto'
-import { MM, TRIMS, type Page } from './paginate'
+import { MM, TRIMS, pageCss, type Page } from './paginate'
 
 /** O livro pronto, em tela cheia: abre pela capa e folheia até a contracapa. */
 export function Folhear({ aberto, onClose, ...rest }: { aberto: boolean; onClose: (pagina: number) => void; pages: Page[]; book: Book; s: LayoutSettings; capa: DadosCapa; profile: Profile; pagina: number }) {
@@ -50,7 +50,7 @@ function Mesa({ onClose, pages, book, s, capa, profile, pagina }: { onClose: (pa
   const cap = pages[Math.min(N, Math.max(1, pag + (uma ? 0 : 1))) - 1]?.chapterTitle
   return (
     <motion.div className="fo" role="dialog" aria-modal="true" aria-label={`Folhear ${book.title}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
-      <style>{COVER2_CSS}</style>
+      <style>{COVER2_CSS + pageCss(s, '.bp')}</style>
       <header><span>{at > 0 && at < max && cap ? cap : book.title}</span><button aria-label="Fechar" onClick={fecha} autoFocus><IconX width={20} /></button></header>
       <motion.div className="fo-mesa" initial={{ scale: 0.94, y: 16 }} animate={{ scale: 1, y: 0 }} transition={{ duration: 0.4, ease: [0.2, 0.8, 0.2, 1] }}>
         <LivroAberto folhas={folhas} book={book} s={s} at={at} onAt={setAt} pw={pw} ph={ph} k={k} uma={uma} />

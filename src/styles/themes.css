@@ -96,7 +96,7 @@
 /* texto pequeno que fica direto sobre a pintura usa a tinta mais forte */
 :root :is(.uni-sub button, .uni-nav-item small) { color: var(--ink-soft); }
 :root :is(.module-head p, .uni-nav-item > button) { color: color-mix(in srgb, var(--ink) 88%, var(--bg)); }
-:root .uni-main :is(.glass, button.on, .fc-portrait) { text-shadow: none; }
+:root .uni-main :is(.glass, button.on, .fc-portrait, .qb, .qd, .av-stage) { text-shadow: none; }
 
 /* Na Biblioteca a pintura é parte da cena: véu mais leve, escuro só onde há texto solto. */
 .sky .sky-veil { transition: opacity .6s; }
