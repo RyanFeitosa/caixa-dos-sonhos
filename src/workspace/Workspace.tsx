@@ -4,7 +4,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useSession } from '../auth/session'
 import { db } from '../lib/db'
 import { syncEngine } from '../lib/sync'
-import { IconGear, IconGlass, IconLock, IconMoon, IconOut, IconPlus, IconSun } from '../components/icons'
+import { IconChevron, IconExpand, IconGear, IconLock, IconOut, IconPalette, IconPlus, IconSearch } from '../components/icons'
+import { Paleta } from '../components/Paleta'
 import { EXEMPLO_ID, EXEMPLO_SENHA } from '../lib/exemplo'
 import { usePrefs } from '../lib/prefs'
 import { Logo } from '../components/Logo'
@@ -13,41 +14,10 @@ import { PlayerProvider } from '../modules/musica/player'
 import { MiniPlayer } from '../modules/musica/MiniPlayer'
 import { Reserved } from '../modules/reservado/Reserved'
 import { NovoLivro, NovoLivroCtx } from '../modules/novolivro/NovoLivro'
-import { DEFAULT_MODULE, MODULES, findModule } from './modules'
+import { Busca } from './Busca'
+import { Dock } from './Dock'
+import { DEFAULT_MODULE, findModule } from './modules'
 
-
-/** Navegação lateral recolhível (no celular vira uma barra inferior). */
-function SideNav({ active, go, collapsed, toggle }: { active: string; go: (id: string) => void; collapsed: boolean; toggle: () => void }) {
-  return (
-    <nav className={`sidenav glass glass-strong ${collapsed ? 'collapsed' : ''}`} aria-label="Módulos">
-      <div className="sidenav-head">
-        <Logo size={34} />
-        {!collapsed && <Logo variant="texto" size={24} className="sidenav-brand" />}
-        <button className="sidenav-toggle" onClick={toggle} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} title={collapsed ? 'Expandir' : 'Recolher'}>
-          {collapsed ? '»' : '«'}
-        </button>
-      </div>
-      <div className="sidenav-items">
-        {MODULES.map((m, i) => (
-          <span key={m.id} style={{ display: 'contents' }}>
-            {(i === 7 || m.id === 'configuracoes') && <span className="sidenav-sep" />}
-            <button
-              className={`navitem ${m.reserved ? 'reserved' : ''}`}
-              aria-current={active === m.id ? 'page' : undefined}
-              title={m.reserved ? `${m.title} (em breve)` : m.title}
-              onClick={() => go(m.id)}
-            >
-              {active === m.id && <motion.i layoutId="nav-active" className="active-bg" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
-              <m.Icon />
-              <span className="navlabel">{m.label}</span>
-              {m.reserved && <small className="navsoon">em breve</small>}
-            </button>
-          </span>
-        ))}
-      </div>
-    </nav>
-  )
-}
 
 function LockScreen() {
   const { profile, unlock, signOut } = useSession()
@@ -82,19 +52,26 @@ function SyncBadge() {
   const pending = useLiveQuery(() => (profile ? syncEngine.pending(profile.id) : 0), [profile?.id]) ?? 0
   return (
     <span className="sync-dot" title={`${pending} alterações aguardando o backup online (em breve)`}>
-      <i /> <span>Salvo neste aparelho{pending ? ` · ${pending} na fila de sync` : ''}</span>
+      <i /> <span>Salvo neste aparelho</span>
     </span>
   )
 }
 
-const THEME_NAME = { escuro: 'Obsidiana', claro: 'Pergaminho', glass: 'Vidro' } as const
+type Aberto = 'livros' | 'paleta' | 'perfil' | null
+
+const telaCheia = () => {
+  if (document.fullscreenElement) void document.exitFullscreen()
+  else void document.documentElement.requestFullscreen?.().catch(() => {})
+}
 
 export function Workspace({ route, go }: { route: string; go: (h: string) => void }) {
-  const { profile, book, books, setBookId, theme, toggleTheme, lock, locked, signOut, setActiveChapterId } = useSession()
-  const [menu, setMenu] = useState(false)
+  const { profile, book, books, setBookId, lock, locked, signOut, setActiveChapterId } = useSession()
+  const [aberto, setAberto] = useState<Aberto>(null)
+  const [busca, setBusca] = useState(false)
+  /** Muda quando a busca leva a uma ficha: a tela reabre mesmo que já fosse a atual. */
+  const [visita, setVisita] = useState(0)
+  const topo = useRef<HTMLElement>(null)
   const [criando, setCriando] = useState(false)
-  const [collapsed, setCollapsed] = useState(() => { try { return localStorage.getItem('cds:nav') === '1' } catch { return false } })
-  const toggleNav = () => setCollapsed((c) => { try { localStorage.setItem('cds:nav', c ? '0' : '1') } catch { /* */ } return !c })
   const mod = findModule(route) ?? findModule(DEFAULT_MODULE)!
   const lastActivity = useRef(Date.now())
   const { prefs } = usePrefs()
@@ -111,7 +88,22 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
     return () => { evs.forEach((e) => window.removeEventListener(e, bump)); window.clearInterval(t) }
   }, [lock, idleMs])
 
-  const newBook = useCallback(() => { setMenu(false); setCriando(true) }, [])
+  const newBook = useCallback(() => { setAberto(null); setCriando(true) }, [])
+  const alternar = (a: Aberto) => setAberto((x) => (x === a ? null : a))
+  const irDaBusca = useCallback((id: string) => { setVisita((v) => v + 1); go(id) }, [go])
+
+  // Painéis do topo fecham com Esc ou com um clique fora; Ctrl/Cmd+K abre a busca.
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setAberto(null)
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !locked) { e.preventDefault(); setAberto(null); setBusca((b) => !b) }
+    }
+    const fora = (e: PointerEvent) => { if (!topo.current?.contains(e.target as Node)) setAberto(null) }
+    window.addEventListener('keydown', tecla)
+    window.addEventListener('pointerdown', fora)
+    return () => { window.removeEventListener('keydown', tecla); window.removeEventListener('pointerdown', fora) }
+  }, [locked])
+  useEffect(() => { if (locked) { setBusca(false); setAberto(null) } }, [locked])
 
   const words = useLiveQuery(async () => {
     if (!book) return 0
@@ -122,45 +114,60 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
   return (
     <NovoLivroCtx.Provider value={newBook}>
     <PlayerProvider>
-      <div className={`ws ${collapsed ? 'nav-collapsed' : ''}`}>
-        <header className="ws-top">
-          <div className="left">
-            <button className="book-switch" onClick={() => setMenu((m) => !m)} aria-expanded={menu} aria-haspopup="menu">
+      <div className="ws">
+        <header className="ws-top" ref={topo}>
+          <div className="topo glass glass-strong">
+            <button type="button" className="topo-marca" onClick={() => go('biblioteca')} aria-label="Caixa dos Sonhos: ir para a Biblioteca">
+              <Logo size={34} /><Logo variant="texto" size={22} className="topo-nome" />
+            </button>
+            <button type="button" className="book-switch" onClick={() => alternar('livros')} aria-expanded={aberto === 'livros'} aria-haspopup="menu">
               <span className="swatch" style={{ background: book?.coverColor ?? '#5a1a1f' }} />
-              <span style={{ textAlign: 'left' }}>
-                <b>{book?.title ?? 'Sem livro'}</b>
-                <small>{words.toLocaleString('pt-BR')} palavras</small>
-              </span>
+              <span><b>{book?.title ?? 'Sem livro'}</b><small>{words.toLocaleString('pt-BR')} palavras</small></span>
+              <IconChevron width={14} className="book-seta" />
+            </button>
+            <button type="button" className="topo-busca" onClick={() => setBusca(true)} aria-label="Buscar"><IconSearch width={17} /><span>Buscar</span><kbd>Ctrl K</kbd></button>
+            <span className="topo-vao" />
+            <SyncBadge />
+            <button type="button" className="topo-btn" onClick={() => alternar('paleta')} aria-expanded={aberto === 'paleta'} aria-label="Paleta: cenário e cores"><IconPalette width={19} /><span>Paleta</span></button>
+            {document.fullscreenEnabled && <button type="button" className="topo-btn topo-cheia" onClick={telaCheia} aria-label="Tela cheia" title="Tela cheia"><IconExpand width={18} /></button>}
+            <Pill size="small" variant="primary" className="topo-novo" onClick={newBook} aria-label="Novo livro"><IconPlus width={17} /><span>Novo</span></Pill>
+            <button type="button" className="topo-perfil" onClick={() => alternar('perfil')} aria-expanded={aberto === 'perfil'} aria-label="Seu perfil">
+              {profile?.photo ? <img src={profile.photo} alt="" /> : (profile?.penName || profile?.name || '?').slice(0, 1).toUpperCase()}
             </button>
           </div>
-          <div className="right">
-            <SyncBadge />
-            <Pill size="small" variant="ghost" className="icon" onClick={toggleTheme} aria-label={`Tema atual: ${THEME_NAME[theme]}. Trocar tema`} title={`Tema: ${THEME_NAME[theme]} (clique para trocar)`}>
-              {theme === 'escuro' ? <IconMoon width={18} /> : theme === 'claro' ? <IconSun width={18} /> : <IconGlass width={18} />}
-            </Pill>
-            <Pill size="small" variant="ghost" className="icon" onClick={() => go('configuracoes')} aria-label="Configurações" title="Configurações"><IconGear width={18} /></Pill>
-            <Pill size="small" variant="ghost" className="icon" onClick={lock} aria-label="Fechar a Caixa (bloquear)" title="Bloquear"><IconLock width={18} /></Pill>
-            <Pill size="small" variant="ghost" className="icon" onClick={signOut} aria-label="Sair" title="Sair"><IconOut width={18} /></Pill>
-          </div>
           <AnimatePresence>
-            {menu && (
-              <motion.div className="menu glass glass-strong" role="menu" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}>
-                {books.map((b) => (
-                  <button key={b.id} className="item" role="menuitem" onClick={() => { setBookId(b.id); setMenu(false) }}>
-                    <span className="swatch" style={{ width: 22, height: 30, borderRadius: '2px 5px 5px 2px', background: b.coverColor, flex: 'none' }} />
-                    <span><b className="serif" style={{ fontSize: 17 }}>{b.title}</b><br /><small className="faint">{b.genre || 'Livro'}</small></span>
-                  </button>
-                ))}
-                <button className="item" role="menuitem" onClick={newBook}><IconPlus /> Novo livro</button>
+            {aberto && (
+              <motion.div key={aberto} className={`menu glass glass-strong menu-${aberto}`} role={aberto === 'paleta' ? 'dialog' : 'menu'} aria-label={{ livros: 'Trocar de livro', paleta: 'Paleta', perfil: 'Perfil' }[aberto]}
+                initial={{ opacity: 0, y: -10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
+                {aberto === 'livros' && (
+                  <>
+                    {books.map((b) => (
+                      <button key={b.id} className={`item ${b.id === book?.id ? 'on' : ''}`} role="menuitem" onClick={() => { setBookId(b.id); setAberto(null) }}>
+                        <span className="swatch" style={{ background: b.coverColor }} />
+                        <span><b className="serif">{b.title}</b><small>{b.genre || 'Livro'}</small></span>
+                      </button>
+                    ))}
+                    <button className="item" role="menuitem" onClick={newBook}><IconPlus /> Novo livro</button>
+                  </>
+                )}
+                {aberto === 'paleta' && <Paleta />}
+                {aberto === 'perfil' && (
+                  <>
+                    <p className="menu-quem"><b className="serif">{profile?.penName || profile?.name}</b><small>Seus livros ficam só neste aparelho.</small></p>
+                    <button className="item" role="menuitem" onClick={() => { setAberto(null); go('configuracoes') }}><IconGear width={19} /> Configurações</button>
+                    <button className="item" role="menuitem" onClick={() => { setAberto(null); lock() }}><IconLock width={19} /> Trancar a Caixa</button>
+                    <button className="item" role="menuitem" onClick={signOut}><IconOut width={19} /> Sair</button>
+                  </>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
         </header>
 
-        <main className="ws-main" style={locked ? { visibility: 'hidden' } : undefined} onClick={() => menu && setMenu(false)}>
+        <main className="ws-main" style={locked ? { visibility: 'hidden' } : undefined}>
           <AnimatePresence mode="wait">
             <motion.div
-              key={mod.id + (book?.id ?? '')}
+              key={mod.id + (mod.id === 'biblioteca' ? '' : (book?.id ?? '')) + visita}
               className="module"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0, transitionEnd: { transform: 'none' } }}
@@ -181,7 +188,8 @@ export function Workspace({ route, go }: { route: string; go: (h: string) => voi
         </main>
 
         <MiniPlayer onOpen={() => go('musica')} />
-        <SideNav active={mod.id} go={go} collapsed={collapsed} toggle={toggleNav} />
+        <Dock active={mod.id} go={go} />
+        <AnimatePresence>{busca && profile && <Busca onClose={() => setBusca(false)} go={irDaBusca} />}</AnimatePresence>
         {criando && profile && (
           <NovoLivro
             onClose={() => setCriando(false)}

@@ -1,57 +1,77 @@
-import { motion } from 'framer-motion'
+import { AnimatePresence, motion } from 'framer-motion'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useWorkspace } from '../../auth/session'
 import { db, type Book } from '../../lib/db'
-import { repos, setSetting } from '../../lib/repository'
-import { usePrefs } from '../../lib/prefs'
-import { Field, Pill, Sheet, readImage, timeAgo, useToast } from '../../components/ui'
-import { Cover } from '../../components/Cover'
-import { IconChevron, IconImage, IconPlus, IconPrev, IconNext, IconQuill, IconShelf } from '../../components/icons'
-import { TrocarTemas, useNovoLivro } from '../novolivro/NovoLivro'
-import { Etiquetas, generoDe, temasDoLivro } from '../novolivro/temas'
+import { setSetting } from '../../lib/repository'
+import { Pill, timeAgo, useToast } from '../../components/ui'
+import { IconCheck, IconChevron, IconImage, IconLayout, IconNext, IconPlus, IconPrev, IconQuill } from '../../components/icons'
+import { useNovoLivro } from '../novolivro/NovoLivro'
+import { Etiquetas, temasDoLivro } from '../novolivro/temas'
+import { ACABAMENTOS, ENC_PADRAO, type Encadernacao } from './acabamentos'
+import { EditarLivro } from './EditarLivro'
+import { LivroCss, PALAVRAS_POR_PAGINA } from './LivroCss'
+import { PrateleiraView } from './PrateleiraView'
+import type { Prateleira } from './prateleira'
 import { faiscaDoDia } from './faiscas'
 
 const Book3D = lazy(() => import('./Book3D'))
-const WORDS_PER_PAGE = 260
-
-interface Shelf { madeira: string; filete: 'nenhum' | 'ouro' | 'prata' | 'cobre'; aparador: boolean }
-const DEFAULT_SHELF: Shelf = { madeira: 'padrao', filete: 'ouro', aparador: true }
-const MADEIRAS: { id: string; label: string; c: string }[] = [
-  { id: 'padrao', label: 'Padrão', c: '#8a5a35' }, { id: 'nogueira', label: 'Nogueira', c: '#5b3a24' },
-  { id: 'carvalho', label: 'Carvalho', c: '#a97c4f' }, { id: 'ebano', label: 'Ébano', c: '#2a201c' },
-  { id: 'cerejeira', label: 'Cerejeira', c: '#8e3b2e' }, { id: 'pinho', label: 'Pinho claro', c: '#cfae7d' },
-  { id: 'pintada', label: 'Pintada', c: '#3f5f58' },
-]
-const FILETES = { nenhum: 'transparent', ouro: '#d6b062', prata: '#c9ced6', cobre: '#c27a4a' } as const
-
 const go = (h: string) => { location.hash = h }
+const num = (n: number) => n.toLocaleString('pt-BR')
 
-/** Ícone circular de progresso (0–100). */
+/** Anel de progresso (0 a 100). */
 function Ring({ pct }: { pct: number }) {
   const r = 34, c = 2 * Math.PI * r
   return (
     <svg className="ring" viewBox="0 0 84 84" role="img" aria-label={`${Math.round(pct)}% concluído`}>
       <circle cx="42" cy="42" r={r} className="ring-bg" />
       <motion.circle cx="42" cy="42" r={r} className="ring-fg" strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - pct / 100) }} transition={{ duration: 1.2, ease: 'easeOut' }} />
-      <text x="42" y="40" textAnchor="middle" className="ring-n">{Math.round(pct)}%</text>
+      <text x="42" y="41" textAnchor="middle" className="ring-n">{Math.round(pct)}%</text>
       <text x="42" y="55" textAnchor="middle" className="ring-l">geral</text>
     </svg>
   )
 }
 
-function hash(s: string) { let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h) }
+function Barra({ pct, className = '' }: { pct: number; className?: string }) {
+  return <span className={`bar ${className}`}><motion.i initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }} /></span>
+}
+
+/** Escolha da encadernação do livro em destaque: tipo de capa e acabamento. */
+function EscolherEncadernacao({ enc, mudar }: { enc: Encadernacao; mudar: (e: Encadernacao) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const atual = ACABAMENTOS.find((a) => a.id === enc.acabamento) ?? ACABAMENTOS[0]
+  useEffect(() => {
+    if (!open) return
+    const fora = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('pointerdown', fora); window.addEventListener('keydown', esc)
+    return () => { window.removeEventListener('pointerdown', fora); window.removeEventListener('keydown', esc) }
+  }, [open])
+  return (
+    <>
+      <button type="button" className="txtbtn" onClick={() => mudar({ ...enc, capa: enc.capa === 'dura' ? 'comum' : 'dura' })} title="Trocar entre capa dura e brochura">{enc.capa === 'dura' ? 'Capa dura' : 'Brochura'}</button>
+      <div className="enc" ref={ref}>
+        <button type="button" className="txtbtn" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu"><i className="enc-bola" style={{ background: atual.bola }} /> {atual.label} <IconChevron width={12} style={{ transform: `rotate(${open ? -90 : 90}deg)` }} /></button>
+        <AnimatePresence>
+          {open && (
+            <motion.div className="menu enc-menu glass glass-strong" role="menu" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }}>
+              {ACABAMENTOS.map((a) => <button key={a.id} type="button" role="menuitemradio" aria-checked={a.id === enc.acabamento} className={`item ${a.id === enc.acabamento ? 'on' : ''}`} onClick={() => { mudar({ ...enc, acabamento: a.id }); setOpen(false) }}><i className="enc-bola" style={{ background: a.bola }} /> {a.label}{a.id === enc.acabamento && <IconCheck width={15} style={{ marginLeft: 'auto' }} />}</button>)}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+    </>
+  )
+}
 
 export default function Biblioteca() {
   const { ownerId, book, books, setBookId } = useWorkspace()
   const newBook = useNovoLivro()
-  const [trocando, setTrocando] = useState(false)
-  const { prefs } = usePrefs()
   const toast = useToast()
   const [edit, setEdit] = useState<Book | null>(null)
   const [spark, setSpark] = useState(0)
   const [tab, setTab] = useState<'resumo' | 'atividade'>('resumo')
-  const [custom, setCustom] = useState(false)
 
   const counts = useLiveQuery(async () => {
     const live = <T extends { deletedAt?: number | null; bookId?: string }>(rows: T[]) => rows.filter((r) => !r.deletedAt)
@@ -67,9 +87,11 @@ export default function Biblioteca() {
 
   const acts = useLiveQuery(async () => (await db.activity.where('ownerId').equals(ownerId).reverse().sortBy('at')).slice(0, 8), [ownerId]) ?? []
   const shelfRow = useLiveQuery(() => db.settings.get(`${ownerId}:estante`), [ownerId])
-  const shelf: Shelf = { ...DEFAULT_SHELF, ...((shelfRow?.value as Partial<Shelf>) ?? {}) }
-  const setShelf = (p: Partial<Shelf>) => void setSetting(ownerId, 'estante', { ...shelf, ...p })
+  const encRow = useLiveQuery(() => db.settings.get(`${ownerId}:encadernacao`), [ownerId])
+  const encs = (encRow?.value as Record<string, Encadernacao> | undefined) ?? {}
+  const salvarPrateleira = (p: Prateleira) => void setSetting(ownerId, 'estante', p)
 
+  // só muda de ordem quando um livro é editado, não quando ela troca o destaque
   const recent = useMemo(() => [...books].sort((a, b) => b.updatedAt - a.updatedAt), [books])
   const totals = useMemo(() => {
     const w = books.reduce((s, b) => s + (counts.words[b.id] ?? 0), 0)
@@ -81,23 +103,10 @@ export default function Biblioteca() {
   const words = counts.words[book.id] ?? 0
   const pct = Math.min(100, (words / Math.max(1, book.wordGoal)) * 100)
   const f = faiscaDoDia(spark)
-
-  const save = async () => {
-    if (!edit) return
-    const { id, title, subtitle, author, genre, themes, synopsis, coverColor, accentColor, wordGoal, dailyGoal, coverImage, tagline, series } = edit
-    await repos.books.update(id, { title: title.trim() || 'Sem título', subtitle, author, genre, themes, synopsis, coverColor, accentColor, wordGoal: Number(wordGoal) || 1, dailyGoal: Number(dailyGoal) || 1, coverImage: coverImage ?? null, tagline, series })
-    setEdit(null)
-    toast('Livro atualizado.')
-  }
-
-  const remove = async () => {
-    if (!edit) return
-    if (books.length <= 1) return toast('Você precisa manter pelo menos um livro.')
-    if (prefs.confirmarExcluir && !window.confirm(`Excluir “${edit.title}”? Capítulos e fichas continuam no backup, mas o livro some da estante.`)) return
-    await repos.books.remove(edit.id)
-    setBookId(books.find((b) => b.id !== edit.id)!.id)
-    setEdit(null)
-  }
+  const enc = { ...ENC_PADRAO, ...encs[book.id] }
+  const paginas = Math.max(1, Math.ceil(words / PALAVRAS_POR_PAGINA))
+  const escrever = (id: string) => { setBookId(id); go('manuscrito') }
+  const temas = temasDoLivro(book)
 
   const writeNow = async () => {
     try { await navigator.clipboard.writeText(f.text) } catch { /* sem permissão: tudo bem */ }
@@ -106,198 +115,96 @@ export default function Biblioteca() {
   }
 
   return (
-    <>
-      <header className="lib-head">
-        <div>
-          <h1 className="display">Biblioteca</h1>
-          <p className="serif muted">Seus mundos. Suas histórias. Seu legado.</p>
-        </div>
-        <div className="row">
-          <Pill onClick={() => setEdit(book)}><IconImage width={16} /> Capa e dados</Pill>
-          <Pill variant="primary" onClick={newBook}><IconPlus width={16} /> Novo livro</Pill>
-        </div>
-      </header>
+    <div className="lib2">
+      <div className="lib-esq">
+        <header className="lib-cab">
+          <div className="lib-cab-t"><h1 className="display">Biblioteca</h1><p className="serif">Seus mundos. Suas histórias. Seu legado.</p></div>
+          <div className="lib-acoes">
+            <button type="button" className="txtbtn" onClick={() => setEdit(book)}><IconImage width={16} /> Capa e dados</button>
+            <button type="button" className="txtbtn" onClick={() => go('diagramacao')}><IconLayout width={16} /> Diagramar</button>
+            <EscolherEncadernacao enc={enc} mudar={(e) => void setSetting(ownerId, 'encadernacao', { ...encs, [book.id]: e })} />
+          </div>
+        </header>
 
-      <div className="libdash">
-        {/* Livro em destaque */}
-        <section className="feat glass">
-          <div className="feat-3d">
-            <Suspense fallback={<div className="empty" style={{ border: 0, height: '100%' }}><h3>Abrindo o livro…</h3></div>}>
-              <Book3D book={book} pages={Math.max(80, Math.ceil(words / WORDS_PER_PAGE))} />
-            </Suspense>
-            <small className="feat-hint faint">arraste para girar</small>
+        <section className="dest" aria-label="Livro em destaque">
+          <div className="dest-3d" title="Arraste para girar">
+            <Suspense fallback={null}><Book3D book={book} pages={Math.max(80, paginas)} enc={enc} /></Suspense>
           </div>
-          <div className="feat-info">
-            {book.series && <small className="eyebrow">{book.series}</small>}
-            <h2 className="display">{book.title}</h2>
-            <p className="faint" style={{ margin: '2px 0 0' }}>{book.author}</p>
-            {temasDoLivro(book).length > 0 && <Etiquetas ids={temasDoLivro(book)} />}
-            <p className="serif feat-tag">{book.tagline || <button className="linkish" onClick={() => setEdit(book)}>defina uma frase para o livro</button>}</p>
-            <div className="feat-stats">
-              <span><b>{words >= 10000 ? `${Math.round(words / 1000)} mil` : words.toLocaleString('pt-BR')}</b><small>palavras</small></span>
-              <span><b>{counts.chapters[book.id] ?? 0}</b><small>capítulos</small></span>
-              <span><b>{counts.scenes[book.id] ?? 0}</b><small>cenas</small></span>
-              <span><b>{counts.cast[book.id] ?? 0}</b><small>no mundo</small></span>
-            </div>
-            <div className="bar big" aria-label={`Progresso ${Math.round(pct)}%`}><motion.i initial={{ width: 0 }} animate={{ width: `${pct}%` }} transition={{ duration: 1.1 }} /></div>
-            <small className="faint">{Math.round(pct)}% da meta de {book.wordGoal.toLocaleString('pt-BR')} palavras · ~{Math.max(1, Math.ceil(words / WORDS_PER_PAGE))} páginas</small>
-            <div className="row" style={{ marginTop: 14, flexWrap: 'wrap' }}>
-              <Pill variant="primary" onClick={() => go('manuscrito')}><IconQuill width={16} /> Continuar escrevendo</Pill>
-              <Pill onClick={() => go('diagramacao')}>Diagramar e exportar</Pill>
-            </div>
-          </div>
-        </section>
-
-        {/* Faísca do dia */}
-        <section className="spark glass">
-          <div className="spread">
-            <small className="eyebrow">Faísca de 10 minutos</small>
-            <span className="row" style={{ gap: 2 }}>
-              <button className="iconbtn" onClick={() => setSpark((s) => s - 1)} aria-label="Faísca anterior"><IconPrev width={14} /></button>
-              <small className="faint">{f.index + 1}/30</small>
-              <button className="iconbtn" onClick={() => setSpark((s) => s + 1)} aria-label="Próxima faísca"><IconNext width={14} /></button>
-            </span>
-          </div>
-          <motion.p key={f.index} className="serif spark-text" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>Comece uma cena com: “{f.text}”</motion.p>
-          <Pill size="small" variant="gold" onClick={writeNow}>Escrever agora <IconChevron width={14} /></Pill>
-        </section>
-
-        {/* Estante */}
-        <section className="estante glass">
-          <div className="spread">
-            <h3 className="serif" style={{ margin: 0, fontSize: 24 }}>Minha estante</h3>
-            <Pill size="small" variant="ghost" onClick={() => setCustom((c) => !c)} aria-expanded={custom}><IconShelf width={16} /> Personalizar</Pill>
-          </div>
-          {custom && (
-            <motion.div className="shelf-custom" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
-              <small className="eyebrow">Madeira</small>
-              <div className="row" style={{ flexWrap: 'wrap', gap: 6 }}>
-                {MADEIRAS.map((m) => <button key={m.id} className={`wood ${shelf.madeira === m.id ? 'on' : ''}`} style={{ background: m.c }} onClick={() => setShelf({ madeira: m.id })} title={m.label} aria-label={m.label} />)}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div key={book.id} className="dest-info glass" initial={{ opacity: 0, x: 14 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -8 }} transition={{ duration: 0.22 }}>
+              {book.series && <p className="dest-serie serif">{book.series}</p>}
+              <h2>{book.title}</h2>
+              <p className="dest-autor">{book.author}</p>
+              <p className="serif dest-frase">{book.tagline || <button type="button" className="linkish" onClick={() => setEdit(book)}>Escreva uma frase para este livro</button>}</p>
+              {temas.length > 0 && <Etiquetas ids={temas} />}
+              <dl className="dest-num">
+                {([[words, 'palavras'], [counts.chapters[book.id] ?? 0, 'capítulos'], [counts.scenes[book.id] ?? 0, 'cenas'], [counts.cast[book.id] ?? 0, 'no mundo']] as const).map(([n, l]) => <div key={l}><dd>{num(n)}</dd><dt>{l}</dt></div>)}
+              </dl>
+              <Barra pct={pct} className="big" />
+              <p className="dest-meta">{Math.round(pct)}% da meta de {num(book.wordGoal)} palavras. {paginas === 1 ? 'Cerca de 1 página' : `Cerca de ${num(paginas)} páginas`}, editado {timeAgo(book.updatedAt)}.</p>
+              <div className="dest-botoes">
+                <Pill variant="primary" onClick={() => go('manuscrito')}><IconQuill width={17} /> Continuar escrevendo</Pill>
+                <Pill variant="ghost" onClick={() => go('diagramacao')}>Exportar</Pill>
               </div>
-              <small className="eyebrow">Filete</small>
-              <div className="seg">
-                {(Object.keys(FILETES) as Shelf['filete'][]).map((k) => <button key={k} className={shelf.filete === k ? 'on' : ''} onClick={() => setShelf({ filete: k })}>{k[0].toUpperCase() + k.slice(1)}</button>)}
-              </div>
-              <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={shelf.aparador} onChange={(e) => setShelf({ aparador: e.target.checked })} /> Aparador dourado</label>
             </motion.div>
-          )}
-          <div className="shelf-row" style={{ ['--wood' as string]: MADEIRAS.find((m) => m.id === shelf.madeira)?.c, ['--filete' as string]: FILETES[shelf.filete] }}>
-            <div className="shelf-books">
-              {recent.map((b) => {
-                const w = counts.words[b.id] ?? 0
-                const thick = Math.round(Math.min(58, Math.max(28, 26 + (w / WORDS_PER_PAGE) * 0.08)))
-                const tall = 188 + (hash(b.id) % 5) * 6
-                return (
-                  <div key={b.id} className={`spine-wrap ${b.id === book.id ? 'on' : ''}`} style={{ width: thick, height: tall }}>
-                    <button className="spine" style={{ ['--cc' as string]: b.coverColor, ['--ca' as string]: b.accentColor }} onClick={() => setBookId(b.id)} aria-label={`Abrir ${b.title}`}>
-                      <span>{b.title}</span>
-                    </button>
-                    <div className="spine-pull" aria-hidden="true">
-                      <Cover book={b} />
-                      <button className="spine-go" tabIndex={-1} onClick={() => { setBookId(b.id); go('manuscrito') }}>Escrever</button>
-                    </div>
-                  </div>
-                )
-              })}
-              {shelf.aparador && <span className="bookend" aria-hidden="true" />}
-            </div>
-            <div className="plank" />
-          </div>
+          </AnimatePresence>
         </section>
 
-        {/* Recentes */}
-        <section className="recentes glass">
-          <div className="spread"><h3 className="serif" style={{ margin: 0, fontSize: 22 }}>Recentes</h3><small className="faint">{books.length} {books.length === 1 ? 'livro' : 'livros'}</small></div>
-          <div className="recent-row">
-            {recent.slice(0, 6).map((b) => {
+        <section className="rec" aria-label="Recentes">
+          <div className="lib-titulo"><h2>Recentes</h2><small>{books.length} {books.length === 1 ? 'livro' : 'livros'}</small></div>
+          <div className="rec-fila">
+            {recent.map((b) => {
               const w = counts.words[b.id] ?? 0
-              const p = Math.min(100, (w / Math.max(1, b.wordGoal)) * 100)
               return (
-                <button key={b.id} className={`recent ${b.id === book.id ? 'on' : ''}`} onClick={() => setBookId(b.id)}>
-                  <Cover book={b} />
-                  <b className="ellipsis serif">{b.title}</b>
-                  <small className="faint">{counts.chapters[b.id] ?? 0} cap. · {w.toLocaleString('pt-BR')} palavras</small>
-                  <span className="bar"><i style={{ width: `${p}%` }} /></span>
+                <button key={b.id} type="button" className={`rec-livro ${b.id === book.id ? 'on' : ''}`} aria-current={b.id === book.id ? 'true' : undefined} onClick={() => setBookId(b.id)}>
+                  <span className="rec-palco"><LivroCss book={b} h={132} w={88} d={Math.round(Math.min(26, 14 + w / 9000))} className="pose" /></span>
+                  <b className="serif">{b.title}</b>
+                  <small>{counts.chapters[b.id] ?? 0} cap., {w >= 10000 ? `${num(Math.round(w / 1000))} mil` : num(w)} pal.</small>
+                  <Barra pct={Math.min(100, (w / Math.max(1, b.wordGoal)) * 100)} />
                 </button>
               )
             })}
-            <button className="recent add" onClick={newBook}><span className="cover2d ghost"><IconPlus width={28} /></span><b className="serif">Novo livro</b></button>
+            <button type="button" className="rec-livro rec-novo" onClick={newBook}><span className="rec-palco"><i><IconPlus width={26} /></i></span><b className="serif">Novo livro</b></button>
           </div>
         </section>
+      </div>
 
-        {/* Progresso geral */}
-        <section className="geral glass">
-          <div className="seg" style={{ marginBottom: 12 }}>
-            <button className={tab === 'resumo' ? 'on' : ''} onClick={() => setTab('resumo')}>Progresso geral</button>
-            <button className={tab === 'atividade' ? 'on' : ''} onClick={() => setTab('atividade')}>Atividade</button>
+      <div className="lib-dir">
+        <section className="faisca glass">
+          <header><h2>Faísca de 10 minutos</h2>
+            <span><button type="button" className="iconbtn" onClick={() => setSpark((s) => s - 1)} aria-label="Faísca anterior"><IconPrev width={13} /></button><small>{f.index + 1}/30</small><button type="button" className="iconbtn" onClick={() => setSpark((s) => s + 1)} aria-label="Próxima faísca"><IconNext width={13} /></button></span>
+          </header>
+          <motion.p key={f.index} className="serif" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>Comece uma cena com: “{f.text}”</motion.p>
+          <button type="button" className="txtbtn cheio" onClick={writeNow}>Escrever agora</button>
+        </section>
+
+        <PrateleiraView salvo={shelfRow?.value as Partial<Prateleira> | undefined} salvar={salvarPrateleira} livros={books} atual={book.id} palavras={counts.words} escolher={setBookId} escrever={escrever} />
+
+        <section className="prog glass" aria-label="Progresso">
+          <div className="prog-abas" role="tablist">
+            {(['resumo', 'atividade'] as const).map((t) => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{tab === t && <motion.i layoutId="prog-aba" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}<span>{t === 'resumo' ? 'Progresso geral' : 'Atividade'}</span></button>)}
           </div>
           {tab === 'resumo' ? (
-            <div className="geral-body">
+            <div className="prog-corpo">
               <Ring pct={totals.pct} />
-              <ul className="plain geral-list">
-                {recent.map((b) => {
+              <ul className="plain">
+                {recent.slice(0, 5).map((b) => {
                   const p = Math.min(100, ((counts.words[b.id] ?? 0) / Math.max(1, b.wordGoal)) * 100)
-                  return <li key={b.id}><span className="ellipsis">{b.title}</span><span className="bar"><i style={{ width: `${p}%` }} /></span><small>{Math.round(p)}%</small></li>
+                  return <li key={b.id}><span className="ellipsis">{b.title}</span><small>{Math.round(p)}%</small><Barra pct={p} /></li>
                 })}
               </ul>
-              <small className="faint geral-foot"><b>{totals.words.toLocaleString('pt-BR')}</b> palavras em {books.length} {books.length === 1 ? 'livro' : 'livros'}</small>
+              <p><b>{num(totals.words)}</b> palavras em {books.length} {books.length === 1 ? 'livro' : 'livros'}</p>
             </div>
           ) : (
-            <ul className="plain history">
-              {acts.length === 0 && <li className="muted">Nada por aqui ainda.</li>}
-              {acts.map((a) => <li key={a.seq}><span className="ellipsis">{a.label}</span><small className="faint">{timeAgo(a.at)}</small></li>)}
+            <ul className="plain prog-hist">
+              {acts.length === 0 && <li className="muted">O que você escrever e criar aparece aqui.</li>}
+              {acts.map((a) => <li key={a.seq}><span className="ellipsis">{a.label}</span><small>{timeAgo(a.at)}</small></li>)}
             </ul>
           )}
         </section>
       </div>
 
-      <Sheet open={!!edit} onClose={() => setEdit(null)} title="Capa e dados do livro">
-        {edit && (
-          <>
-            <div className="cover-edit">
-              <Cover book={edit} />
-              <div style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
-                <label className="pill small"><IconImage width={16} /> {edit.coverImage ? 'Trocar arte da capa' : 'Enviar arte da capa'}
-                  <input type="file" accept="image/*" hidden onChange={async (e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) setEdit({ ...edit, coverImage: await readImage(file, 1400) }) }} />
-                </label>
-                {edit.coverImage && <Pill size="small" variant="ghost" onClick={() => setEdit({ ...edit, coverImage: null })}>Usar capa de couro</Pill>}
-                <small className="faint">Proporção ideal 2:3 (ex.: 1600 × 2400 px). A capa aberta com lombada e orelhas fica na Diagramação.</small>
-              </div>
-            </div>
-            <Field label="Título"><input className="input" value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} /></Field>
-            <div className="grid-2">
-              <Field label="Subtítulo"><input className="input" value={edit.subtitle ?? ''} onChange={(e) => setEdit({ ...edit, subtitle: e.target.value })} /></Field>
-              <Field label="Série / saga"><input className="input" value={edit.series ?? ''} onChange={(e) => setEdit({ ...edit, series: e.target.value })} placeholder="Ex.: Crônicas dos 7 · Livro I" /></Field>
-              <Field label="Autora / autor"><input className="input" value={edit.author} onChange={(e) => setEdit({ ...edit, author: e.target.value })} /></Field>
-            </div>
-            <div className="field">
-              <span>Temas (o primeiro é o principal)</span>
-              <div className="nl-temas-campo">
-                {temasDoLivro(edit).length > 0 && <Etiquetas ids={temasDoLivro(edit)} />}
-                <Pill type="button" size="small" onClick={() => setTrocando(true)}>{temasDoLivro(edit).length ? 'Trocar temas' : 'Escolher temas'}</Pill>
-              </div>
-            </div>
-            <Field label="Frase do livro (aparece na Biblioteca)"><input className="input" value={edit.tagline ?? ''} onChange={(e) => setEdit({ ...edit, tagline: e.target.value })} placeholder="Sete destinos. Uma só coroa." /></Field>
-            <Field label="Sinopse (aparece na contracapa)"><textarea className="textarea" rows={5} value={edit.synopsis ?? ''} onChange={(e) => setEdit({ ...edit, synopsis: e.target.value })} /></Field>
-            <div className="row" style={{ flexWrap: 'wrap' }}>
-              <label className="row"><input type="color" value={edit.coverColor} onChange={(e) => setEdit({ ...edit, coverColor: e.target.value })} /> <span className="muted">Couro</span></label>
-              <label className="row"><input type="color" value={edit.accentColor} onChange={(e) => setEdit({ ...edit, accentColor: e.target.value })} /> <span className="muted">Douração</span></label>
-              {['#5a1a1f', '#24324a', '#2f3b2a', '#3b2a4a', '#1c1a18', '#7a5a2a'].map((c) => (
-                <button key={c} className="swatch-btn" style={{ background: c }} onClick={() => setEdit({ ...edit, coverColor: c })} aria-label={`Cor ${c}`} />
-              ))}
-            </div>
-            <div className="grid-2">
-              <Field label="Meta do livro (palavras)"><input className="input" type="number" min={1} value={edit.wordGoal} onChange={(e) => setEdit({ ...edit, wordGoal: Number(e.target.value) })} /></Field>
-              <Field label="Meta diária (palavras)"><input className="input" type="number" min={1} value={edit.dailyGoal} onChange={(e) => setEdit({ ...edit, dailyGoal: Number(e.target.value) })} /></Field>
-            </div>
-            <div className="spread">
-              <Pill variant="primary" onClick={save}>Salvar</Pill>
-              <Pill variant="danger" size="small" onClick={remove}>Excluir livro</Pill>
-            </div>
-          </>
-        )}
-      </Sheet>
-      {edit && trocando && <TrocarTemas inicial={temasDoLivro(edit)} onClose={() => setTrocando(false)} onSave={(themes) => { setEdit({ ...edit, themes, genre: generoDe(themes) }); setTrocando(false) }} />}
-    </>
+      <EditarLivro edit={edit} setEdit={setEdit} />
+    </div>
   )
 }

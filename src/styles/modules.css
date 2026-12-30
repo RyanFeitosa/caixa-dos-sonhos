@@ -1,7 +1,7 @@
 /* ================= Módulos ================= */
 
 .bar { display: block; height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; margin-top: 6px; }
-.bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--gold), var(--crimson)); }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--gold); }
 .bar.big { height: 8px; margin: 14px 0 8px; }
 .plain { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; }
@@ -70,17 +70,6 @@ body.foco .ws { padding-left: 0; }
 .idea p { margin: 0 0 10px; font-size: 18px; line-height: 1.45; }
 
 /* ---------- Biblioteca ---------- */
-.lib { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 20px; }
-@media (max-width: 900px) { .lib { grid-template-columns: minmax(0, 1fr); } }
-.lib-stage { position: relative; height: min(68svh, 620px); min-height: 420px; overflow: hidden; }
-.lib-stage canvas { touch-action: none; }
-.lib-caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 22px; background: linear-gradient(transparent, var(--glass-strong) 40%); pointer-events: none; }
-.lib-caption h2 { margin: 0; font-size: clamp(22px, 2.6vw, 30px); }
-.shelf { display: grid; gap: 10px; align-content: start; }
-.shelf-book { display: flex; align-items: center; gap: 14px; padding: 12px; border-radius: 18px; cursor: pointer; text-align: left; }
-.shelf-book.on { border-color: var(--gold); }
-.shelf-book small { display: block; }
-.spine { width: 46px; height: 64px; border-radius: 3px 8px 8px 3px; display: grid; place-items: center; font-family: 'Cinzel', serif; font-size: 22px; flex: none; box-shadow: inset 4px 0 0 rgba(0, 0, 0, 0.3), 0 6px 14px rgba(0, 0, 0, 0.3); }
 
 /* ---------- Universo ---------- */
 .char-card { display: grid; gap: 4px; justify-items: start; }
@@ -238,65 +227,6 @@ kbd { font: 12px 'Inter Variable', Inter, sans-serif; padding: 2px 7px; border-r
 .eyebrow { font: 600 11px/1.2 'Inter Variable', Inter, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
 .iconbtn { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--ink-soft); cursor: pointer; }
 .iconbtn:hover { color: var(--ink); background: var(--gold-soft); }
-.lib-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 6px 0 18px; }
-.lib-head h1 { margin: 0; font-size: clamp(30px, 3.4vw, 44px); }
-.lib-head p { margin: 2px 0 0; font-size: 18px; }
-.libdash { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); grid-template-areas: 'feat spark' 'feat estante' 'recentes geral'; }
-.feat { grid-area: feat; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 8px; padding: 10px 22px 10px 10px; min-height: 430px; }
-.feat-3d { position: relative; min-height: 380px; }
-.feat-3d canvas { touch-action: none; }
-.feat-hint { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 12px; }
-.feat-info { align-self: center; padding: 8px 0; }
-.feat-info h2 { margin: 6px 0 0; font-size: clamp(26px, 2.6vw, 36px); line-height: 1.1; }
-.feat-tag { font-size: 19px; font-style: italic; color: var(--ink-soft); margin: 10px 0 14px; }
-.feat-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.feat-stats span { display: grid; text-align: center; }
-.feat-stats b { font: 600 22px/1.2 'Cormorant Garamond', serif; }
-.feat-stats small { font-size: 11.5px; color: var(--ink-faint); }
-.spark { grid-area: spark; padding: 16px 18px; display: grid; gap: 8px; align-content: start; }
-.spark-text { font-size: 19px; font-style: italic; margin: 0; line-height: 1.4; }
-.spark .pill { justify-self: start; }
-.estante { grid-area: estante; padding: 16px 18px 18px; display: grid; gap: 10px; align-content: start; }
-.shelf-custom { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--bg) 40%, transparent); border: 1px solid var(--line); }
-.wood { width: 30px; height: 30px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; background-image: repeating-linear-gradient(90deg, rgba(0, 0, 0, .12) 0 2px, transparent 2px 7px) !important; }
-.wood.on { border-color: var(--gold); }
-.shelf-row { position: relative; padding: 0 10px; margin-top: 4px; }
-.shelf-books { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 3px; min-height: 230px; padding-top: 16px; }
-.plank { height: 16px; border-radius: 3px; background: linear-gradient(180deg, color-mix(in srgb, var(--wood) 115%, #fff 8%), var(--wood) 40%, color-mix(in srgb, var(--wood) 70%, #000)); box-shadow: 0 10px 20px rgba(0, 0, 0, .35), inset 0 2px 0 var(--filete); }
-.spine-wrap { position: relative; flex: none; }
-.spine { width: 100%; height: 100%; border: 0; border-radius: 3px 3px 1px 1px; cursor: pointer; padding: 12px 0; display: grid; place-items: center; color: var(--ca);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--cc) 70%, #000) 0%, var(--cc) 18%, color-mix(in srgb, var(--cc) 85%, #fff 15%) 45%, var(--cc) 70%, color-mix(in srgb, var(--cc) 60%, #000) 100%);
-  box-shadow: inset 0 14px 0 -11px var(--ca), inset 0 -14px 0 -11px var(--ca), 2px 0 4px rgba(0, 0, 0, .3); transition: transform .25s; }
-.spine span { writing-mode: vertical-rl; transform: rotate(180deg); font: 600 12px/1 Cinzel, serif; letter-spacing: .08em; text-transform: uppercase; max-height: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.spine-wrap.on .spine { transform: translateY(-6px); }
-.spine-pull { position: absolute; left: 0; bottom: 0; width: 132px; transform: translate(0, 12px) scale(.9); transform-origin: bottom left; opacity: 0; pointer-events: none; transition: opacity .2s, transform .25s; z-index: 3; display: grid; justify-items: center; }
-.spine-wrap:hover .spine-pull, .spine-wrap:focus-within .spine-pull { opacity: 1; transform: translate(0, -4px) scale(1); pointer-events: auto; }
-.spine-pull .cover2d { width: 132px; box-shadow: 0 14px 34px rgba(0, 0, 0, .5); }
-.spine-go { position: absolute; bottom: 10px; border: 0; border-radius: 999px; padding: 5px 14px; background: rgba(0, 0, 0, .65); color: #fff; font-size: 12.5px; cursor: pointer; }
-.bookend { flex: none; width: 92px; height: 92px; margin-left: 8px; border-radius: 0 100% 0 0; background: repeating-conic-gradient(from 0deg at 0% 100%, #f6d888 0deg 7deg, #b9862a 7deg 9deg, #8a5f14 9deg 10deg); box-shadow: inset -2px 2px 6px rgba(255, 240, 200, .4), 4px 0 10px rgba(0, 0, 0, .3); }
-.recentes { grid-area: recentes; padding: 16px 18px; }
-.recent-row { display: flex; gap: 16px; overflow-x: auto; padding: 12px 2px 4px; }
-.recent { flex: none; width: 128px; display: grid; gap: 4px; border: 0; background: transparent; color: var(--ink); text-align: left; cursor: pointer; padding: 0; }
-.recent .cover2d { width: 128px; transition: transform .2s; }
-.recent:hover .cover2d { transform: translateY(-4px); }
-.recent.on .cover2d { outline: 2px solid var(--gold); outline-offset: 3px; }
-.recent b { font-size: 16px; }
-.recent small { font-size: 11.5px; }
-.cover2d.ghost { display: grid; place-items: center; background: transparent; border: 1.5px dashed var(--line); color: var(--ink-faint); box-shadow: none; }
-.geral { grid-area: geral; padding: 16px 18px; }
-.geral-body { display: grid; grid-template-columns: 96px 1fr; gap: 14px; align-items: center; }
-.geral-list { gap: 6px; }
-.geral-list li { display: grid; grid-template-columns: minmax(0, 1fr) 90px 36px; gap: 8px; align-items: center; font-size: 13.5px; }
-.geral-list .bar { margin: 0; }
-.geral-list small { text-align: right; color: var(--ink-faint); }
-.geral-foot { grid-column: 1 / -1; }
-.geral .history li { grid-template-columns: minmax(0, 1fr) auto; }
-.ring { width: 96px; height: 96px; }
-.ring circle { fill: none; stroke-width: 7; }
-.ring-bg { stroke: var(--line); }
-.ring-fg { stroke: var(--gold); stroke-linecap: round; transform: rotate(-90deg); transform-origin: 42px 42px; }
-.ring-n { font: 600 18px 'Cormorant Garamond', serif; fill: var(--ink); }
-.ring-l { font: 10px 'Inter Variable', Inter, sans-serif; fill: var(--ink-faint); }
 .cover-edit { display: grid; grid-template-columns: 130px 1fr; gap: 16px; margin-bottom: 14px; }
 
 /* Capa 2D (couro gerado ou arte enviada) */
@@ -310,15 +240,6 @@ kbd { font: 12px 'Inter Variable', Inter, sans-serif; padding: 2px 7px; border-r
 .cover2d-title { font: 600 clamp(11px, 1.05vw, 15px)/1.15 Cinzel, serif; text-transform: uppercase; letter-spacing: .04em; }
 .cover2d-sub { font: italic 11px 'Cormorant Garamond', serif; }
 .cover2d-author { position: absolute; bottom: 11%; font: 500 8.5px Cinzel, serif; letter-spacing: .1em; text-transform: uppercase; }
-@media (max-width: 1100px) {
-  .libdash { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'feat' 'spark' 'estante' 'recentes' 'geral'; }
-}
-@media (max-width: 640px) {
-  .feat { grid-template-columns: 1fr; padding: 10px; }
-  .feat-3d { min-height: 300px; }
-  .feat-info { padding: 0 10px 10px; }
-}
-
 /* ---------- Manuscrito fiel à impressão ---------- */
 .print-page { min-height: 0; border-radius: 4px; max-width: none; box-sizing: border-box; }
 .page-body { position: relative; min-height: 60svh; }
