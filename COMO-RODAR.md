@@ -27,6 +27,10 @@ npm run build
 npm run local    # abre http://localhost:4173
 ```
 
+Se a instalação ficar incompleta (erro "Cannot find native binding"), o script percebe e reinstala sozinho.
+
+Para gerar o .zip do código, use `npm run zip`: ele leva só o que está no Git, sem `node_modules`. Copiar a pasta inteira para outro computador leva junto as dependências do sistema errado.
+
 ## Instalar como aplicativo
 
 Com o app aberto no Chrome ou Edge, clique no ícone de instalar na barra de endereço (ou menu ⋮ → **Instalar Caixa dos Sonhos**). Ele vira um app com ícone próprio e abre mesmo com a janela do script fechada e sem internet.

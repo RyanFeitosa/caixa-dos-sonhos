@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "build:preview-online": "vite build --mode artifact",
     "local": "vite preview --port 4173 --strictPort --open",
-    "local:rede": "vite preview --port 4173 --strictPort --host"
+    "local:rede": "vite preview --port 4173 --strictPort --host",
+    "test:iniciar": "node --test scripts/dependencias.test.mjs",
+    "zip": "git archive --format=zip -o caixa-dos-sonhos-codigo.zip HEAD"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",

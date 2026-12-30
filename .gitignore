@@ -4,3 +4,5 @@ dev-dist
 *.local
 .DS_Store
 dist-artifact
+caixa-dos-sonhos-codigo.zip
+package-lock.json.antigo
