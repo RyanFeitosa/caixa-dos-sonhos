@@ -1,11 +1,13 @@
 /**
  * Carimbos a pena dos pincéis.
- * Montanha, colina, árvore, vulcão, pântano, neve e fogo vêm do atlas `pinceis.webp`, recortado das
- * fotos de referência do Ryan por scripts/pinceis.py. As dunas do deserto são desenhadas aqui.
+ * Os pincéis vêm do atlas `pinceis.webp`; cidades, castelos, navio, monstros e trechos de rio, do
+ * `simbolos.webp`. Os dois são recortados das fotos de referência do Ryan por scripts/pinceis.py.
  */
 import { T, hash } from './terrain'
 import atlasUrl from './pinceis.webp'
 import atlasMap from './pinceis.json'
+import symUrl from './simbolos.webp'
+import symMap from './simbolos.json'
 
 export const INK = '#2f2217'
 export const PAPER = '#f1e6cb'
@@ -71,15 +73,6 @@ function make(w: number, h: number, ax: number, ay: number, draw: (g: CanvasRend
 
 const rnd = (k: number, s: number) => hash(k, s, 91)
 
-function dune(v: number): Sprite {
-  return make(14, 8, 7, 5, (g) => {
-    g.strokeStyle = '#7a5b30'; g.lineWidth = 0.75
-    g.beginPath(); g.moveTo(1, 6); g.quadraticCurveTo(6, 1 + rnd(v, 1) * 2, 13, 6); g.stroke()
-    g.fillStyle = '#7a5b30'
-    for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(2 + rnd(v, k + 3) * 10, 6.5 + rnd(v, k + 9) * 1.2, 0.35, 0, Math.PI * 2); g.fill() }
-  })
-}
-
 function dots(v: number): Sprite {
   return make(8, 8, 4, 4, (g) => {
     g.fillStyle = '#8a6a3c'
@@ -89,7 +82,7 @@ function dots(v: number): Sprite {
 
 type AtlasKind = keyof typeof atlasMap
 /** Unidades do mapa por pixel do atlas: define o tamanho de cada pincel no mapa. */
-const UNIT: Record<AtlasKind, number> = { montanha: 0.2, colina: 0.14, arvore: 0.085, vulcao: 0.19, pantano: 0.13, neve: 0.17, fogo: 0.13 }
+const UNIT: Record<AtlasKind, number> = { montanha: 0.2, colina: 0.14, arvore: 0.085, vulcao: 0.19, pantano: 0.13, neve: 0.17, fogo: 0.13, mar: 0.17, deserto: 0.16 }
 
 /* ---------- cores dos carimbos ---------- */
 type RGB = [number, number, number]
@@ -113,6 +106,8 @@ const PAINT: Record<AtlasKind, Paint> = {
   colina: { fill: ramp([0, '#b9d673'], [1, '#93b957']), ink: ramp([0, '#3f5f27'], [1, '#4c6a2c']) },
   neve: { fill: ramp([0, '#ffffff'], [1, '#e3f0f8']), ink: ramp([0, '#3f6384'], [1, '#5f86a6']) },
   pantano: { fill: ramp([0, '#a9c27a'], [1, '#8fc3cf']), ink: ramp([0, '#6d4120'], [0.2, '#5d5a24'], [0.38, '#3d6a2b'], [0.76, '#2f5f2c'], [0.88, '#256f86'], [1, '#2b7d99']) },
+  mar: { fill: ramp([0, '#e6f5fa'], [0.45, '#a9d5e6'], [1, '#6faed0']), ink: ramp([0, '#1d4f74'], [1, '#2a628a']) },
+  deserto: { fill: ramp([0, '#fbe3a4'], [1, '#eec977']), ink: ramp([0, '#6e4520'], [1, '#8a5d2c']) },
   // corpo do vulcão e chamas; a fumaça acima deles usa SMOKE
   vulcao: { fill: ramp([0, '#ff8a3a'], [0.1, '#d9744a'], [0.28, '#b07c62'], [1, '#93705a']), ink: ramp([0, '#5e1c12'], [0.3, '#3d211b'], [1, '#46332a']) },
   fogo: { fill: ramp([0, '#e2321c'], [0.45, '#f04a1f'], [0.8, '#ff8a26'], [1, '#ffc23d']), ink: ramp([0, '#8d1209'], [0.8, '#7c1408'], [1, '#4a1c10']) },
@@ -166,18 +161,29 @@ function colorize(src: HTMLCanvasElement, kind: AtlasKind): HTMLCanvasElement {
   return c
 }
 
-export type SpriteSet = Record<AtlasKind | 'dune' | 'dots', Sprite[]>
+export type SpriteSet = Record<AtlasKind | 'dots', Sprite[]>
+/** Desenhos dos símbolos e a largura de cada um no mapa. */
+export type SymbolArt = 'cidade' | 'capital' | 'castelo' | 'torre' | 'ruina' | 'porto' | 'navio' | 'serpente' | 'kraken' | 'trecho'
+const SYM_W: Record<SymbolArt, number> = { cidade: 64, capital: 92, castelo: 60, torre: 32, ruina: 58, porto: 78, navio: 54, serpente: 80, kraken: 86, trecho: 130 }
+/** Tamanho no mapa e ponto de apoio de um símbolo (não depende da imagem já ter carregado). */
+export function symbolSize(art: SymbolArt, v = 0) {
+  const [, , pw, ph] = symMap[art][v] ?? symMap[art][0]
+  // trechos de rio: todos na mesma escala; os demais têm um desenho só
+  const u = SYM_W[art] / (art === 'trecho' ? 360 : pw), w = pw * u, h = ph * u
+  return { w, h, ax: w / 2, ay: art === 'trecho' ? h / 2 : h * 0.93 }
+}
+let symCache: Record<SymbolArt, Sprite[]> | null = null
 let cache: SpriteSet | null = null
 let loading: Promise<SpriteSet> | null = null
 
 /** Carrega o atlas uma vez. O editor espera por isto antes de desenhar. */
 export function loadSprites(): Promise<SpriteSet> {
   loading ??= (async () => {
-    const img = new Image()
-    img.src = atlasUrl
-    await img.decode()
+    const img = new Image(), sym = new Image()
+    img.src = atlasUrl; sym.src = symUrl
+    await Promise.all([img.decode(), sym.decode()])
     const n = (k: number, f: (v: number) => Sprite) => Array.from({ length: k }, (_, v) => f(v))
-    const set = { dune: n(4, dune), dots: n(4, dots) } as SpriteSet
+    const set = { dots: n(4, dots) } as SpriteSet
     for (const kind of Object.keys(atlasMap) as AtlasKind[]) {
       const u = UNIT[kind]
       // do mais largo para o mais estreito (ordem do atlas)
@@ -188,6 +194,18 @@ export function loadSprites(): Promise<SpriteSet> {
         return { mips: mipmaps(c), color: mipmaps(colorize(c, kind)), w: w * u, h: h * u, ax: (w * u) / 2, ay: h * u * 0.94 }
       })
     }
+    const crop = ([x, y, w, h]: number[]) => {
+      const c = document.createElement('canvas')
+      c.width = w; c.height = h
+      c.getContext('2d')!.drawImage(sym, x, y, w, h, 0, 0, w, h)
+      return mipmaps(c)
+    }
+    const symSet = {} as Record<SymbolArt, Sprite[]>
+    for (const kind of Object.keys(SYM_W) as SymbolArt[]) {
+      const ink = symMap[kind], col = symMap[`${kind}_cor`]
+      symSet[kind] = ink.map((q, i) => ({ mips: crop(q), color: crop(col[i]), ...symbolSize(kind, i) }))
+    }
+    symCache = symSet
     cache = set
     return set
   })().catch((e) => { loading = null; throw e })
@@ -196,6 +214,24 @@ export function loadSprites(): Promise<SpriteSet> {
 export function sprites(): SpriteSet {
   if (!cache) throw new Error('Pincéis ainda não carregados')
   return cache
+}
+
+export function symbolSprite(art: SymbolArt, v = 0): Sprite {
+  if (!symCache) throw new Error('Pincéis ainda não carregados')
+  return symCache[art][v] ?? symCache[art][0]
+}
+export const RIVER_PIECES = symMap.trecho.length
+
+/** Miniatura de um símbolo, em fundo transparente. */
+export function symbolPreview(art: SymbolArt, v = 0, color = true, w = 64, h = 48): string {
+  const c = document.createElement('canvas')
+  c.width = w * 2; c.height = h * 2
+  const g = c.getContext('2d')!
+  g.scale(2, 2)
+  g.imageSmoothingQuality = 'high'
+  const s = symbolSprite(art, v), k = Math.min((w - 2) / s.w, (h - 2) / s.h)
+  drawSprite(g, s, w / 2 - (s.w / 2 - s.ax) * k, h / 2 - (s.h / 2 - s.ay) * k, k, 2, color)
+  return c.toDataURL()
 }
 
 /** Miniatura do pincel (para o botão da paleta). */
@@ -215,8 +251,7 @@ export function brushPreview(kind: number, color = true, size = 44): string {
   const one = (l: Sprite[], ratio: number) => l.reduce((a, b) => (Math.abs(b.w / b.h - ratio) < Math.abs(a.w / a.h - ratio) ? b : a))
   switch (kind) {
     case T.AGUA:
-      g.strokeStyle = color ? pal.ripple1 : 'rgba(47,34,23,.5)'; g.lineWidth = 1
-      for (const y of [16, 24, 32]) { g.beginPath(); g.moveTo(8 * m, y * m); g.bezierCurveTo(16 * m, (y - 4) * m, 24 * m, (y + 4) * m, 36 * m, y * m); g.stroke() }
+      put(one(s.mar, 2.1), 22, 33, 40)
       break
     case T.RIO: {
       const bank = (dx: number) => { g.moveTo((26 + dx) * m, 0); g.bezierCurveTo((6 + dx) * m, 16 * m, (40 + dx) * m, 26 * m, (18 + dx) * m, 44 * m) }
@@ -224,7 +259,9 @@ export function brushPreview(kind: number, color = true, size = 44): string {
       g.lineCap = 'butt'
       g.beginPath(); bank(0); g.strokeStyle = INK; g.lineWidth = 13 * m; g.stroke()
       g.beginPath(); bank(0); g.strokeStyle = pal.river; g.lineWidth = 10.5 * m; g.stroke()
-      g.beginPath(); bank(0); g.strokeStyle = pal.shore; g.lineWidth = 0.8; g.stroke()
+      g.strokeStyle = 'rgba(43,59,60,.75)'; g.lineWidth = 0.8
+      g.beginPath(); bank(-2); g.setLineDash([9, 5, 4, 7]); g.stroke()
+      g.beginPath(); bank(2); g.lineDashOffset = 8; g.stroke(); g.setLineDash([])
       break
     }
     case T.TERRA:
@@ -236,7 +273,7 @@ export function brushPreview(kind: number, color = true, size = 44): string {
     case T.COLINAS: put(s.colina[0], 22, 29, 38); break
     case T.GELO: put(s.neve[0], 22, 31, 40); break
     case T.VULCAO: put(s.vulcao[0], 22, 36, 38); break
-    case T.DESERTO: put(s.dune[0], 16, 20, 14); put(s.dune[1], 28, 30, 14); put(s.dots[0], 30, 16, 8); put(s.dots[1], 14, 32, 8); break
+    case T.DESERTO: put(one(s.deserto, 2.4), 22, 32, 42); break
     case T.PANTANO: put(one(s.pantano, 1.2), 22, 36, 34); break
     case T.FOGO: put(one(s.fogo, 0.95), 22, 39, 32); break
   }
